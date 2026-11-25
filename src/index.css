@@ -2,16 +2,51 @@
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --color-canvas: #FAF8F5;
+
+  /* Core Brand Tokens */
+  --color-brioche: #F6F0E6;
   --color-surface: #FFFFFF;
-  --color-border-subtle: #E7E5E4;
+  --color-flame: #651A19;
+  --color-heat: #CA3732;
+  --color-heat-hover: #B8312C;
+  --color-mustard: #F2BC45;
+  --color-orange: #E5883C;
+
+  /* Derived Semantic Tints (never hard-code hex values in components) */
+  --color-heat-tint: rgb(202 55 50 / 0.10);
+  --color-mustard-tint: rgb(242 188 69 / 0.22);
+  --color-orange-tint: rgb(229 136 60 / 0.20);
+  --color-ready-tint: rgb(63 125 88 / 0.16);
+  --color-veg: #15803D;
+  --color-nonveg: #B91C1C;
+
+  /* shadcn/ui Semantic Mapping */
+  --color-background: var(--color-brioche);
+  --color-foreground: var(--color-flame);
+  --color-card: var(--color-surface);
+  --color-card-foreground: var(--color-flame);
+  --color-primary: var(--color-heat);
+  --color-primary-foreground: #FFFFFF;
+  --color-secondary: var(--color-brioche);
+  --color-secondary-foreground: var(--color-flame);
+  --color-muted: var(--color-brioche);
+  --color-muted-foreground: rgb(101 26 25 / 0.72);
+  --color-accent: var(--color-mustard);
+  --color-accent-foreground: var(--color-flame);
+  --color-destructive: var(--color-heat);
+  --color-destructive-foreground: #FFFFFF;
+  --color-border: rgb(101 26 25 / 0.10);
+  --color-input: rgb(101 26 25 / 0.18);
+  --color-ring: var(--color-heat);
+
+  --default-transition-duration: 150ms;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: var(--color-canvas);
-    color: #1C1917;
+    background-color: var(--color-brioche);
+    color: var(--color-flame);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -19,6 +54,17 @@
   body {
     margin: 0;
     min-height: 100vh;
-    background-color: var(--color-canvas);
+    background-color: var(--color-brioche);
+    color: var(--color-flame);
+  }
+
+  /* Consistent accessible 2px heat focus ring on all interactive controls */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 2px solid var(--color-heat);
+    outline-offset: 2px;
   }
 }

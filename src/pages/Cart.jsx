@@ -1,11 +1,16 @@
+import AppShell from '../components/AppShell'
 import PlaceholderPage from '../components/PlaceholderPage'
 
 export default function Cart() {
   return (
-    <PlaceholderPage
-      title="Order Cart"
-      sessionLabel="Session 6 Placeholder"
-      description="Item quantities, order notes, and checkout submission will be implemented here in Session 6."
-    />
+    <AppShell title="Cart">
+      <PlaceholderPage
+        title="Your Cart"
+        stepLabel="Step 3 upcoming"
+        description="Item quantity steppers, optional kitchen notes, and order placement will be implemented in Step 3."
+        actionTo="/"
+        actionLabel="Back to Menu"
+      />
+    </AppShell>
   )
 }

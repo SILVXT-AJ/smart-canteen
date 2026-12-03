@@ -1,50 +1,16 @@
-# Task Plan — Smart Canteen Student UI (B.L.A.S.T. Blueprint)
+# Task Plan — Smart Canteen Student UI (SQLite Edition)
 
-> **Current Gate:** SQL Migration Hardened — **Waiting for owner to run the 3 SQL files in Supabase Dashboard (`jspukvilutvpuytbbugj`) and confirm verification checks.**
-
----
-
-## 🟢 Protocol 0 & Phase 1: Blueprint
-- [x] Initialize `task_plan.md`, `findings.md`, `progress.md`, `gemini.md`
-- [x] Collect Phase 1 Discovery answers & lock JSON Data Schemas in `gemini.md`
-- [x] Verify `.env` project URL (`jspukvilutvpuytbbugj.supabase.co`) & probe remote schema/RPC state
-- [x] Harden `supabase/migrations/20261125000001_student_rpcs_and_is_veg.sql` (qty `1..20`, drop direct `INSERT` policies on `orders` & `order_items`, `search_path = public`, `revoke from public`, `grant to authenticated`)
-- [x] Standardize Menu home route to `/` across router, sidebar, bottom nav, and top bar
-- [x] **Owner Action**: Run `supabase/schema.sql`, `supabase/migrations/20261125000001_student_rpcs_and_is_veg.sql`, and `supabase/seed.sql` in Supabase SQL Editor and verify checks
+> **Status:** Complete on branch `feat/sqlite-backend-minimal-ui` — All checks passing; ready to merge/push.
 
 ---
 
-## ⚡ Phase 2: Link (Connectivity Verification)
-- [x] Run read-only Supabase connection check (`Auth: OK`; PostgREST returned `PGRST205`/`PGRST202` stale schema cache — owner to run `NOTIFY pgrst, 'reload schema';`)
-
----
-
-## ⚙️ Phase 3 & ✨ Phase 4: Student Flow Build Order (One Step at a Time)
-> Earlier scaffolded work already includes `AppShell`, design tokens (`src/index.css`), `AuthContext`, `CartContext`, and `Menu.jsx` (using direct table query). Steps below follow the approved build order with `/` as the canonical Menu route:
-
-- [x] **Build Step A — Auth (`Login.jsx`, `Signup.jsx`)**
-  - Restyle `Login.jsx` & `Signup.jsx` to Brioche/Flame/Heat tokens.
-  - Wire to `AuthContext` (`signIn`, `signUp`) with friendly error mapping, loading/disabled submit state, and redirect to `/`.
-  - Stop for approval + verification checklist.
-- [ ] **Build Step B — Menu (`src/lib/api/menu.js`, `Menu.jsx`, `PopularCard.jsx`)**
-  - Update `getPopularItems()` in `src/lib/api/menu.js` to call `supabase.rpc('get_popular_items', { p_days: 7, p_limit: 8 })`.
-  - Add offline/network error message handling and verify Menu against live Supabase data.
-  - Stop for approval + verification checklist.
-- [ ] **Build Step C — Cart (`src/lib/api/orders.js`, `CartLine.jsx`, `CartSummary.jsx`, `Cart.jsx`)**
-  - Implement `placeOrder({ items, note })` calling `supabase.rpc('place_order', { p_items, p_note })` (no auto-retry, button disabled while pending).
-  - Build `CartLine`, `CartSummary` (max 200-char note), empty cart CTA, error retention, and success redirect to `/orders`.
-  - Stop for approval + verification checklist.
-- [ ] **Build Step D1 — My Orders & Cancel (`src/lib/api/orders.js`, `StatusBadge.jsx`, `OrderCard.jsx`, `MyOrders.jsx`)**
-  - Implement `getMyOrders()` (newest first, joined `order_items`) and `cancelOrder(orderId)` calling `supabase.rpc('cancel_order', { p_order_id })` (no auto-retry).
-  - Update `StatusBadge.jsx` to Brioche/Mustard/Orange/Muted-Green/Heat tokens.
-  - Build `OrderCard` (`#order_number`, timestamp, items summary, total, `StatusBadge`, `Cancel` button only when `pending`).
-  - Stop for approval + verification checklist.
-- [ ] **Build Step D2 — Live Order Updates (Realtime)**
-  - Add Supabase Realtime subscription to `MyOrders` cleanly as its own mini-step so updates and errors are easy to trace.
-  - Stop for approval + verification checklist.
-
----
-
-## 🛰️ Phase 5: Trigger & End-to-End Verification
-- [ ] Verify complete flow end to end: `Sign up / Log in -> Browse & Search Menu -> Add to Cart -> Place Order -> View Pending Order -> Cancel Pending Order`
-- [ ] Finalize Maintenance Log in `gemini.md`
+## Completed Tasks
+- [x] **Task 1 — SQLite Schema & Seed**: `sqlite/schema.sql`, `sqlite/seed.sql`, `server/db.js`
+- [x] **Task 2 — Zero-Dependency Node API & Auth**: `server/index.js`, `server/dev.js`, `vite.config.js`, `server/api.test.js` (TDD RED→GREEN)
+- [x] **Task 3 — Static Dish Images**: 3 generated photos in `public/images/menu/` (`masala-dosa.jpg`, `veg-fried-rice.jpg`, `paneer-roll.jpg`); remaining 2 beverages use static `Utensils` fallback
+- [x] **Task 4 — Frontend Auth & API Layer**: `src/lib/api/client.js`, `menu.js`, `orders.js`, `AuthContext.jsx`, `errors.js`, `src/lib/utils.test.js`
+- [x] **Task 5 — Minimal UI Polish**: Static images, flat cards (no hover shadow), flat `Skeleton` blocks (no `animate-pulse`)
+- [x] **Task 6 — Cart Page**: `CartLine.jsx`, `CartSummary.jsx`, `Cart.jsx`, `src/lib/cart.js`, `src/lib/cart.test.js`
+- [x] **Task 7 — My Orders & Cancel**: `StatusBadge.jsx`, `OrderCard.jsx`, `MyOrders.jsx` (newest first, pending-only cancel, manual refresh + 15s active polling)
+- [x] **Task 8 — Documentation & ADRs**: `docs/decisions/ADR-001-sqlite-over-cloud-supabase.md`, `gemini.md`, `setup.md`, `findings.md`, `progress.md`, `.github/workflows/ci.yml`
+- [x] **Task 9 — Final Verification & Whole-Branch Review**: Whole-branch review passed after fixing Important cart-cap and stale-item checkout findings (`7/7` tests, lint, build green).

@@ -25,7 +25,7 @@ export default function MenuCard({
   return (
     <article
       className={cn(
-        'flex flex-col overflow-hidden rounded-2xl border border-flame/10 bg-surface transition-shadow duration-150 hover:shadow-sm',
+        'flex flex-col overflow-hidden rounded-2xl border border-flame/10 bg-surface',
         !isAvailable && 'opacity-65',
       )}
     >

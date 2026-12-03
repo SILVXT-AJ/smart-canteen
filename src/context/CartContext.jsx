@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { addCartItem, MAX_ITEM_QUANTITY, updateCartItem } from '../lib/cart'
 import { CartContext } from './cart-context'
 
 const STORAGE_KEY = 'smart_canteen_cart_v1'
@@ -9,13 +10,18 @@ function readStoredCart() {
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.filter(
-      (entry) =>
-        entry &&
-        typeof entry.menu_item_id === 'string' &&
-        Number.isInteger(entry.quantity) &&
-        entry.quantity > 0,
-    )
+    return parsed
+      .filter(
+        (entry) =>
+          entry &&
+          typeof entry.menu_item_id === 'string' &&
+          Number.isInteger(entry.quantity) &&
+          entry.quantity > 0,
+      )
+      .map((entry) => ({
+        menu_item_id: entry.menu_item_id,
+        quantity: Math.min(entry.quantity, MAX_ITEM_QUANTITY),
+      }))
   } catch {
     return []
   }
@@ -37,35 +43,11 @@ export function CartProvider({ children }) {
   }, [items])
 
   const addItem = useCallback((menuItemId) => {
-    if (!menuItemId) return
-    setItems((prev) => {
-      const existing = prev.find((line) => line.menu_item_id === menuItemId)
-      if (existing) {
-        return prev.map((line) =>
-          line.menu_item_id === menuItemId
-            ? { ...line, quantity: line.quantity + 1 }
-            : line,
-        )
-      }
-      return [...prev, { menu_item_id: menuItemId, quantity: 1 }]
-    })
+    setItems((prev) => addCartItem(prev, menuItemId))
   }, [])
 
   const updateQuantity = useCallback((menuItemId, nextQuantity) => {
-    setItems((prev) => {
-      if (!Number.isInteger(nextQuantity) || nextQuantity <= 0) {
-        return prev.filter((line) => line.menu_item_id !== menuItemId)
-      }
-      const exists = prev.some((line) => line.menu_item_id === menuItemId)
-      if (!exists) {
-        return [...prev, { menu_item_id: menuItemId, quantity: nextQuantity }]
-      }
-      return prev.map((line) =>
-        line.menu_item_id === menuItemId
-          ? { ...line, quantity: nextQuantity }
-          : line,
-      )
-    })
+    setItems((prev) => updateCartItem(prev, menuItemId, nextQuantity))
   }, [])
 
   const removeItem = useCallback((menuItemId) => {

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { AlertCircle, CheckCircle2 } from 'lucide-react'
+import { AlertCircle } from 'lucide-react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
 import { PasswordInput } from '../components/PasswordInput'
@@ -22,7 +22,6 @@ export default function Signup() {
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-  const [needsEmailCheck, setNeedsEmailCheck] = useState(false)
 
   if (!authLoading && isAuthenticated) {
     return <Navigate to="/" replace />
@@ -52,17 +51,12 @@ export default function Signup() {
     setError('')
 
     try {
-      const data = await signUp({
+      await signUp({
         email: trimmedEmail,
         password,
         fullName: trimmedName,
       })
-
-      if (data?.session) {
-        navigate('/', { replace: true })
-      } else {
-        setNeedsEmailCheck(true)
-      }
+      navigate('/', { replace: true })
     } catch (err) {
       setError(getFriendlyAuthError(err, 'Could not create your account. Please try again.'))
     } finally {
@@ -84,100 +78,78 @@ export default function Signup() {
           </CardHeader>
 
           <CardContent>
-            {needsEmailCheck ? (
-              <div className="flex flex-col gap-4">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+              {error && (
                 <div
-                  role="status"
-                  className="flex items-start gap-2.5 rounded-xl border border-flame/15 bg-brioche px-3.5 py-3 text-sm text-flame"
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-xl border border-heat/25 bg-heat-tint px-3.5 py-3 text-sm text-flame"
                 >
-                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-heat" aria-hidden="true" />
-                  <span>
-                    Account created. Check your email inbox to confirm your address, then log in.
-                  </span>
+                  <AlertCircle className="mt-0.5 size-4 shrink-0 text-heat" aria-hidden="true" />
+                  <span>{error}</span>
                 </div>
-                <Link
-                  to="/login"
-                  className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-heat px-4 py-2.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-heat-hover"
-                >
-                  Go to Log in
-                </Link>
+              )}
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={nameId} className="text-sm font-medium text-flame">
+                  Full name
+                </label>
+                <Input
+                  id={nameId}
+                  type="text"
+                  autoComplete="name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Aarav Sharma"
+                  disabled={submitting}
+                  required
+                />
               </div>
-            ) : (
-              <>
-                <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
-                  {error && (
-                    <div
-                      role="alert"
-                      className="flex items-start gap-2.5 rounded-xl border border-heat/25 bg-heat-tint px-3.5 py-3 text-sm text-flame"
-                    >
-                      <AlertCircle className="mt-0.5 size-4 shrink-0 text-heat" aria-hidden="true" />
-                      <span>{error}</span>
-                    </div>
-                  )}
 
-                  <div className="flex flex-col gap-1.5">
-                    <label htmlFor={nameId} className="text-sm font-medium text-flame">
-                      Full name
-                    </label>
-                    <Input
-                      id={nameId}
-                      type="text"
-                      autoComplete="name"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Aarav Sharma"
-                      disabled={submitting}
-                      required
-                    />
-                  </div>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={emailId} className="text-sm font-medium text-flame">
+                  Email
+                </label>
+                <Input
+                  id={emailId}
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="student@college.edu"
+                  disabled={submitting}
+                  required
+                />
+              </div>
 
-                  <div className="flex flex-col gap-1.5">
-                    <label htmlFor={emailId} className="text-sm font-medium text-flame">
-                      Email
-                    </label>
-                    <Input
-                      id={emailId}
-                      type="email"
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="student@college.edu"
-                      disabled={submitting}
-                      required
-                    />
-                  </div>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={passwordId} className="text-sm font-medium text-flame">
+                  Password
+                </label>
+                <PasswordInput
+                  id={passwordId}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="At least 6 characters"
+                  disabled={submitting}
+                  required
+                />
+              </div>
 
-                  <div className="flex flex-col gap-1.5">
-                    <label htmlFor={passwordId} className="text-sm font-medium text-flame">
-                      Password
-                    </label>
-                    <PasswordInput
-                      id={passwordId}
-                      autoComplete="new-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="At least 6 characters"
-                      disabled={submitting}
-                      required
-                    />
-                  </div>
+              <Button type="submit" disabled={submitting} className="mt-1 w-full">
+                {submitting ? 'Creating account...' : 'Create account'}
+              </Button>
+            </form>
 
-                  <Button type="submit" disabled={submitting} className="mt-1 w-full">
-                    {submitting ? 'Creating account...' : 'Create account'}
-                  </Button>
-                </form>
-
-                <p className="mt-5 text-center text-sm text-flame/65">
-                  Already have an account?{' '}
-                  <Link
-                    to="/login"
-                    className="inline-flex min-h-11 items-center font-medium text-heat hover:underline"
-                  >
-                    Log in
-                  </Link>
-                </p>
-              </>
-            )}
+            <p className="mt-5 text-center text-sm text-flame/65">
+              Already have an account?{' '}
+              <Link
+                to="/login"
+                className="inline-flex min-h-11 items-center font-medium text-heat hover:underline"
+              >
+                Log in
+              </Link>
+            </p>
           </CardContent>
         </Card>
       </div>

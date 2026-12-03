@@ -50,18 +50,24 @@ export default function MyOrders() {
   }, [])
 
   useEffect(() => {
-    if (location.state?.orderPlaced) {
-      toastTimerRef.current = window.setTimeout(() => {
-        setToastMessage('')
-      }, 3000)
-      window.history.replaceState({}, '')
-    }
     return () => {
       if (toastTimerRef.current) {
         window.clearTimeout(toastTimerRef.current)
       }
     }
-  }, [location.state])
+  }, [])
+
+  useEffect(() => {
+    if (location.state?.orderPlaced) {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current)
+      }
+      toastTimerRef.current = window.setTimeout(() => {
+        setToastMessage('')
+      }, 3000)
+      navigate('/orders', { replace: true, state: null })
+    }
+  }, [location.state, navigate])
 
   const refreshOrders = useCallback(() => {
     if (!userId) return

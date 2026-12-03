@@ -195,6 +195,56 @@ test('placeOrder computes authoritative prices server-side, validates qty 1..20,
       { method: 'POST', cookie: studentA.cookie },
     )
     assert.equal(cancelAgain.status, 400)
+
+    // Huge days param should clamp instead of throwing Date RangeError 500
+    const hugeDays = await apiRequest(ctx.baseUrl, '/api/menu/popular?days=999999999&limit=8', {
+      cookie: studentA.cookie,
+    })
+    assert.equal(hugeDays.status, 200)
+
+    // Duplicate menu_item_id lines summing > 20 must be rejected
+    const dupTooMany = await apiRequest(ctx.baseUrl, '/api/orders', {
+      method: 'POST',
+      cookie: studentA.cookie,
+      body: {
+        items: [
+          { menu_item_id: '11111111-1111-4111-8111-111111111101', quantity: 12 },
+          { menu_item_id: '11111111-1111-4111-8111-111111111101', quantity: 10 },
+        ],
+      },
+    })
+    assert.equal(dupTooMany.status, 400)
+    assert.match(dupTooMany.json.error, /invalid quantity/i)
+
+    // Note > 200 chars is truncated to 200 chars, and non-pending orders cannot be cancelled
+    const longNote = 'a'.repeat(250)
+    const secondOrder = await apiRequest(ctx.baseUrl, '/api/orders', {
+      method: 'POST',
+      cookie: studentA.cookie,
+      body: {
+        items: [{ menu_item_id: '11111111-1111-4111-8111-111111111101', quantity: 1 }],
+        note: longNote,
+      },
+    })
+    assert.equal(secondOrder.status, 201)
+    ctx.db.prepare("UPDATE orders SET status = 'preparing' WHERE id = ?").run(secondOrder.json.id)
+
+    const cancelPreparing = await apiRequest(
+      ctx.baseUrl,
+      `/api/orders/${secondOrder.json.id}/cancel`,
+      { method: 'POST', cookie: studentA.cookie },
+    )
+    assert.equal(cancelPreparing.status, 400)
+
+    const ordersAfter = await apiRequest(ctx.baseUrl, '/api/orders', { cookie: studentA.cookie })
+    assert.equal(ordersAfter.json[0].note.length, 200)
+
+    // Forged session cookie must return null user
+    const forgedMe = await apiRequest(ctx.baseUrl, '/api/auth/me', {
+      cookie: 'sc_session=forged.signature',
+    })
+    assert.equal(forgedMe.status, 200)
+    assert.equal(forgedMe.json.user, null)
   } finally {
     await ctx.close()
   }

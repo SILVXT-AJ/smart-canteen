@@ -59,8 +59,10 @@ export default function Cart() {
       })
   }, [userId])
 
+  const hasCartItems = items.length > 0
+
   useEffect(() => {
-    if (authLoading || !userId || items.length === 0) return undefined
+    if (authLoading || !userId || !hasCartItems) return undefined
     let active = true
 
     getMenuItems()
@@ -79,7 +81,7 @@ export default function Cart() {
     return () => {
       active = false
     }
-  }, [authLoading, userId, items.length])
+  }, [authLoading, userId, hasCartItems])
 
   const { lines: cartLines, checkoutItems, itemCount, estimatedTotal } = useMemo(
     () => buildCheckoutLines(items, menuItems),

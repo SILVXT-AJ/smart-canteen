@@ -47,8 +47,11 @@ export function AuthProvider({ children }) {
   }
 
   async function signOut() {
-    await apiFetch('/api/auth/logout', { method: 'POST' })
-    setUser(null)
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' })
+    } finally {
+      setUser(null)
+    }
   }
 
   const displayName = user?.full_name?.trim() || user?.email || 'Student'

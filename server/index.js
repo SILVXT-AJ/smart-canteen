@@ -232,7 +232,10 @@ export function createApiServer(db, options = {}) {
       }
 
       if (method === 'GET' && pathname === '/api/menu/popular') {
-        const days = Math.max(Number.parseInt(url.searchParams.get('days') ?? '7', 10) || 7, 1)
+        const days = Math.min(
+          Math.max(Number.parseInt(url.searchParams.get('days') ?? '7', 10) || 7, 1),
+          365,
+        )
         const limit = Math.min(
           Math.max(Number.parseInt(url.searchParams.get('limit') ?? '8', 10) || 8, 1),
           24,
@@ -304,6 +307,8 @@ export function createApiServer(db, options = {}) {
               quantity: qty,
             })
           }
+
+          total = Math.round(total * 100) / 100
 
           const orderId = crypto.randomUUID()
           const now = new Date().toISOString()

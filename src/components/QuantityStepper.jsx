@@ -1,4 +1,5 @@
 import { Minus, Plus } from 'lucide-react'
+import { MAX_ITEM_QUANTITY } from '../lib/cart'
 import { cn } from '../lib/utils'
 
 /**
@@ -7,11 +8,14 @@ import { cn } from '../lib/utils'
 export default function QuantityStepper({
   quantity,
   itemName = 'item',
+  maxQuantity = MAX_ITEM_QUANTITY,
   onIncrement,
   onDecrement,
   disabled = false,
   className,
 }) {
+  const atMax = quantity >= maxQuantity
+
   return (
     <div
       className={cn(
@@ -42,7 +46,7 @@ export default function QuantityStepper({
 
       <button
         type="button"
-        disabled={disabled}
+        disabled={disabled || atMax}
         onClick={onIncrement}
         aria-label={`Increase quantity of ${itemName}`}
         className="inline-flex size-10 cursor-pointer items-center justify-center rounded-lg text-flame transition-colors duration-150 hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"

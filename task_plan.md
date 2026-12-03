@@ -1,6 +1,6 @@
 # Task Plan — Smart Canteen Student UI (SQLite Edition)
 
-> **Status:** Complete on branch `feat/sqlite-backend-minimal-ui` — Ready for final code review & merge.
+> **Status:** Complete on branch `feat/sqlite-backend-minimal-ui` — All checks passing; ready to merge/push.
 
 ---
 
@@ -10,7 +10,7 @@
 - [x] **Task 3 — Static Dish Images**: 3 generated photos in `public/images/menu/` (`masala-dosa.jpg`, `veg-fried-rice.jpg`, `paneer-roll.jpg`); remaining 2 beverages use static `Utensils` fallback
 - [x] **Task 4 — Frontend Auth & API Layer**: `src/lib/api/client.js`, `menu.js`, `orders.js`, `AuthContext.jsx`, `errors.js`, `src/lib/utils.test.js`
 - [x] **Task 5 — Minimal UI Polish**: Static images, flat cards (no hover shadow), flat `Skeleton` blocks (no `animate-pulse`)
-- [x] **Task 6 — Cart Page**: `CartLine.jsx`, `CartSummary.jsx`, `Cart.jsx`
+- [x] **Task 6 — Cart Page**: `CartLine.jsx`, `CartSummary.jsx`, `Cart.jsx`, `src/lib/cart.js`, `src/lib/cart.test.js`
 - [x] **Task 7 — My Orders & Cancel**: `StatusBadge.jsx`, `OrderCard.jsx`, `MyOrders.jsx` (newest first, pending-only cancel, manual refresh + 15s active polling)
 - [x] **Task 8 — Documentation & ADRs**: `docs/decisions/ADR-001-sqlite-over-cloud-supabase.md`, `gemini.md`, `setup.md`, `findings.md`, `progress.md`, `.github/workflows/ci.yml`
-- [ ] **Task 9 — Final Verification & Whole-Branch Review**
+- [x] **Task 9 — Final Verification & Whole-Branch Review**: Whole-branch review passed after fixing Important cart-cap and stale-item checkout findings (`7/7` tests, lint, build green).

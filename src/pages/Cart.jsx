@@ -11,6 +11,7 @@ import { useAuth } from '../context/auth-context'
 import { useCart } from '../context/cart-context'
 import { getMenuItems } from '../lib/api/menu'
 import { placeOrder } from '../lib/api/orders'
+import { buildCheckoutLines, MAX_ITEM_QUANTITY } from '../lib/cart'
 import { getFriendlyError } from '../lib/errors'
 
 function CartSkeleton() {
@@ -30,7 +31,7 @@ export default function Cart() {
   const navigate = useNavigate()
   const { user, isAuthenticated, loading: authLoading } = useAuth()
   const userId = user?.id ?? null
-  const { items, totalCount, updateQuantity, removeItem, clearCart } = useCart()
+  const { items, updateQuantity, removeItem, clearCart } = useCart()
 
   const [menuItems, setMenuItems] = useState([])
   const [loadedUserId, setLoadedUserId] = useState(null)
@@ -80,24 +81,9 @@ export default function Cart() {
     }
   }, [authLoading, userId, items.length])
 
-  const menuById = useMemo(
-    () => new Map(menuItems.map((item) => [item.id, item])),
-    [menuItems],
-  )
-
-  const cartLines = useMemo(() => {
-    return items
-      .map((line) => {
-        const item = menuById.get(line.menu_item_id)
-        if (!item) return null
-        return { ...line, item }
-      })
-      .filter(Boolean)
-  }, [items, menuById])
-
-  const estimatedTotal = useMemo(
-    () => cartLines.reduce((sum, line) => sum + Number(line.item.price) * line.quantity, 0),
-    [cartLines],
+  const { lines: cartLines, checkoutItems, itemCount, estimatedTotal } = useMemo(
+    () => buildCheckoutLines(items, menuItems),
+    [items, menuItems],
   )
 
   const hasUnavailableItems = cartLines.some((line) => line.item.is_available === false)
@@ -107,13 +93,13 @@ export default function Cart() {
     (isAuthenticated && items.length > 0 && Boolean(userId) && loadedUserId !== userId)
 
   async function handlePlaceOrder() {
-    if (submitting || items.length === 0) return
+    if (submitting || checkoutItems.length === 0) return
     setSubmitting(true)
     setOrderError('')
 
     try {
       await placeOrder({
-        items: items.map(({ menu_item_id, quantity }) => ({ menu_item_id, quantity })),
+        items: checkoutItems,
         note: note.trim() || null,
       })
       clearCart()
@@ -182,7 +168,7 @@ export default function Cart() {
                 quantity={quantity}
                 disabled={submitting}
                 onIncrement={() => {
-                  if (quantity < 20) updateQuantity(menu_item_id, quantity + 1)
+                  if (quantity < MAX_ITEM_QUANTITY) updateQuantity(menu_item_id, quantity + 1)
                 }}
                 onDecrement={() => updateQuantity(menu_item_id, quantity - 1)}
                 onRemove={() => removeItem(menu_item_id)}
@@ -191,7 +177,7 @@ export default function Cart() {
           </div>
 
           <CartSummary
-            itemCount={totalCount}
+            itemCount={itemCount}
             total={estimatedTotal}
             note={note}
             onNoteChange={setNote}

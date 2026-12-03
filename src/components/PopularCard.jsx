@@ -24,7 +24,7 @@ export default function PopularCard({
   return (
     <article
       className={cn(
-        'flex w-72 shrink-0 items-center gap-3.5 rounded-2xl border border-flame/10 bg-surface p-3.5 transition-shadow duration-150 hover:shadow-sm sm:w-80',
+        'flex w-72 shrink-0 items-center gap-3.5 rounded-2xl border border-flame/10 bg-surface p-3.5 sm:w-80',
         !isAvailable && 'opacity-65',
       )}
     >

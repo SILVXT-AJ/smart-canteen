@@ -1,13 +1,13 @@
 import { cn } from '../../lib/utils'
 
 /**
- * Subtle loading placeholder using muted brioche/flame tint without heavy animation.
+ * Flat, calm loading placeholder block without pulsing animation.
  */
 export function Skeleton({ className, ...props }) {
   return (
     <div
       aria-hidden="true"
-      className={cn('animate-pulse rounded-xl bg-flame/8', className)}
+      className={cn('rounded-xl bg-flame/8', className)}
       {...props}
     />
   )

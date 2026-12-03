@@ -12,12 +12,7 @@ function isOfflineError(error) {
 }
 
 /**
- * Translates raw Supabase Auth or network errors into short, friendly messages
- * without exposing raw database internals.
- *
- * @param {unknown} error - Caught error object.
- * @param {string} [fallback] - Default user-facing message.
- * @returns {string} Friendly error message safe for UI display.
+ * Translates raw auth or network errors into short, friendly messages.
  */
 export function getFriendlyAuthError(error, fallback = 'Something went wrong. Please try again.') {
   if (isOfflineError(error)) {
@@ -39,23 +34,19 @@ export function getFriendlyAuthError(error, fallback = 'Something went wrong. Pl
   if (msg.includes('password') && msg.includes('6')) {
     return 'Password must be at least 6 characters.'
   }
-  if (msg.includes('rate limit') || msg.includes('too many requests')) {
-    return 'Too many attempts. Wait a moment and try again.'
-  }
-  if (msg.includes('invalid email') || msg.includes('unable to validate email')) {
+  if (msg.includes('invalid email') || msg.includes('enter a valid email')) {
     return 'Enter a valid email address.'
+  }
+  if (msg.includes('enter your full name')) {
+    return 'Enter your full name.'
   }
 
   return fallback
 }
 
 /**
- * Translates data/RPC/network errors into short, friendly messages
- * without leaking raw Postgres or PostgREST internals.
- *
- * @param {unknown} error - Caught error object.
- * @param {string} [fallback] - Default user-facing message.
- * @returns {string} Friendly error message safe for UI display.
+ * Translates data/API/network errors into short, friendly messages
+ * without exposing raw database internals.
  */
 export function getFriendlyError(error, fallback = 'Could not load data. Try again.') {
   if (isOfflineError(error)) {
@@ -65,11 +56,20 @@ export function getFriendlyError(error, fallback = 'Could not load data. Try aga
   const msg = (error?.message ?? '').toLowerCase()
   if (!msg) return fallback
 
-  if (msg.includes('not configured')) {
-    return 'App configuration is incomplete. Check your .env file.'
-  }
-  if (msg.includes('not signed in') || msg.includes('jwt')) {
+  if (msg.includes('not signed in') || error?.status === 401) {
     return 'Please sign in to continue.'
+  }
+  if (msg.includes('cart is empty')) {
+    return 'Your cart is empty.'
+  }
+  if (msg.includes('invalid quantity')) {
+    return 'Choose between 1 and 20 of each item.'
+  }
+  if (msg.includes('no longer available')) {
+    return 'An item in your cart is sold out. Remove it and try again.'
+  }
+  if (msg.includes('cannot be cancelled')) {
+    return 'This order can no longer be cancelled.'
   }
 
   return fallback

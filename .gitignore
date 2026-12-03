@@ -21,8 +21,13 @@ coverage
 .env.*.local
 !.env.example
 
-# Ephemeral workbenches, keys, and local archives
+# Ephemeral workbenches, local SQLite DB, keys, and local archives
 .tmp/
+.superpowers/
+data/
+*.db
+*.db-shm
+*.db-wal
 *.pem
 *.zip
 

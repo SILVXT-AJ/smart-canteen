@@ -37,6 +37,12 @@ export function AuthProvider({ children }) {
     return data
   }
 
+  async function signInAsGuest() {
+    const data = await apiFetch('/api/auth/guest', { method: 'POST' })
+    setUser(data?.user ?? null)
+    return data
+  }
+
   async function signUp({ email, password, fullName }) {
     const data = await apiFetch('/api/auth/signup', {
       method: 'POST',
@@ -68,6 +74,7 @@ export function AuthProvider({ children }) {
         userInitial,
         isAuthenticated: Boolean(user),
         signIn,
+        signInAsGuest,
         signUp,
         signOut,
       }}

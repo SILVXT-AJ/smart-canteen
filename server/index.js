@@ -8,6 +8,9 @@ import { createDb } from './db.js'
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const COOKIE_NAME = 'sc_session'
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const GUEST_SESSION_TTL_MS = 2 * 60 * 60 * 1000
+const GUEST_RETENTION_MS = 24 * 60 * 60 * 1000
+const GUEST_EMAIL_DOMAIN = '@guest.local'
 
 function loadSessionSecret() {
   if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET
@@ -39,8 +42,8 @@ function verifyPassword(password, storedHash) {
   return derived.length === expected.length && crypto.timingSafeEqual(derived, expected)
 }
 
-function signSession(userId, secret) {
-  const exp = Date.now() + SESSION_TTL_MS
+function signSession(userId, secret, ttlMs = SESSION_TTL_MS) {
+  const exp = Date.now() + ttlMs
   const payload = Buffer.from(JSON.stringify({ sub: userId, exp })).toString('base64url')
   const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url')
   return `${payload}.${sig}`
@@ -113,6 +116,16 @@ function buildCookieHeader(value, maxAgeSeconds) {
   return `${COOKIE_NAME}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`
 }
 
+function sendUserSession(res, status, user, secret, ttlMs = SESSION_TTL_MS) {
+  const token = signSession(user.id, secret, ttlMs)
+  return sendJson(
+    res,
+    status,
+    { user },
+    { 'Set-Cookie': buildCookieHeader(token, Math.floor(ttlMs / 1000)) },
+  )
+}
+
 /**
  * Creates the Smart Canteen REST API server backed by SQLite.
  */
@@ -180,13 +193,7 @@ export function createApiServer(db, options = {}) {
         ).run(id, email, hashPassword(password), fullName, 'student', now)
 
         const user = { id, email, full_name: fullName, role: 'student' }
-        const token = signSession(id, secret)
-        return sendJson(
-          res,
-          201,
-          { user },
-          { 'Set-Cookie': buildCookieHeader(token, Math.floor(SESSION_TTL_MS / 1000)) },
-        )
+        return sendUserSession(res, 201, user, secret)
       }
 
       if (method === 'POST' && pathname === '/api/auth/login') {
@@ -208,13 +215,33 @@ export function createApiServer(db, options = {}) {
           full_name: row.full_name,
           role: row.role,
         }
-        const token = signSession(row.id, secret)
-        return sendJson(
-          res,
-          200,
-          { user },
-          { 'Set-Cookie': buildCookieHeader(token, Math.floor(SESSION_TTL_MS / 1000)) },
+        return sendUserSession(res, 200, user, secret)
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/guest') {
+        const existingGuest = getAuthUser(req)
+        if (existingGuest?.email?.endsWith(GUEST_EMAIL_DOMAIN)) {
+          return sendUserSession(res, 200, existingGuest, secret, GUEST_SESSION_TTL_MS)
+        }
+
+        const cutoffIso = new Date(Date.now() - GUEST_RETENTION_MS).toISOString()
+        db.prepare('DELETE FROM profiles WHERE email LIKE ? AND created_at < ?').run(
+          `%${GUEST_EMAIL_DOMAIN}`,
+          cutoffIso,
         )
+
+        const id = crypto.randomUUID()
+        const email = `guest-${id.slice(0, 8)}${GUEST_EMAIL_DOMAIN}`
+        const fullName = 'Guest Student'
+        const now = new Date().toISOString()
+
+        // '!' cannot match salt:hash in verifyPassword(), blocking password login for guests.
+        db.prepare(
+          'INSERT INTO profiles (id, email, password_hash, full_name, role, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        ).run(id, email, '!', fullName, 'student', now)
+
+        const user = { id, email, full_name: fullName, role: 'student' }
+        return sendUserSession(res, 201, user, secret, GUEST_SESSION_TTL_MS)
       }
 
       const authUser = getAuthUser(req)

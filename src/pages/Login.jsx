@@ -11,15 +11,16 @@ import { getFriendlyAuthError } from '../lib/errors'
 
 export default function Login() {
   const navigate = useNavigate()
-  const { isAuthenticated, loading: authLoading, signIn } = useAuth()
+  const { isAuthenticated, loading: authLoading, signIn, signInAsGuest } = useAuth()
 
   const emailId = useId()
   const passwordId = useId()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [submitting, setSubmitting] = useState(false)
+  const [submittingMode, setSubmittingMode] = useState(null)
   const [error, setError] = useState('')
+  const submitting = submittingMode !== null
 
   if (!authLoading && isAuthenticated) {
     return <Navigate to="/" replace />
@@ -35,7 +36,7 @@ export default function Login() {
       return
     }
 
-    setSubmitting(true)
+    setSubmittingMode('login')
     setError('')
 
     try {
@@ -44,7 +45,23 @@ export default function Login() {
     } catch (err) {
       setError(getFriendlyAuthError(err, 'Could not log in. Please try again.'))
     } finally {
-      setSubmitting(false)
+      setSubmittingMode(null)
+    }
+  }
+
+  async function handleGuestSignIn() {
+    if (submitting) return
+
+    setSubmittingMode('guest')
+    setError('')
+
+    try {
+      await signInAsGuest()
+      navigate('/', { replace: true })
+    } catch (err) {
+      setError(getFriendlyAuthError(err, 'Could not start a guest session. Please try again.'))
+    } finally {
+      setSubmittingMode(null)
     }
   }
 
@@ -107,9 +124,25 @@ export default function Login() {
               </div>
 
               <Button type="submit" disabled={submitting} className="mt-1 w-full">
-                {submitting ? 'Logging in...' : 'Log in'}
+                {submittingMode === 'login' ? 'Logging in...' : 'Log in'}
               </Button>
             </form>
+
+            <div className="mt-4 flex items-center gap-3 text-xs text-flame/50">
+              <span className="h-px flex-1 bg-flame/10" aria-hidden="true" />
+              <span>or</span>
+              <span className="h-px flex-1 bg-flame/10" aria-hidden="true" />
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleGuestSignIn}
+              disabled={submitting}
+              className="mt-4 w-full"
+            >
+              {submittingMode === 'guest' ? 'Continuing as guest...' : 'Continue as guest'}
+            </Button>
 
             <p className="mt-5 text-center text-sm text-flame/65">
               New student?{' '}

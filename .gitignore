@@ -24,6 +24,7 @@ coverage
 # Ephemeral workbenches, local SQLite DB, keys, and local archives
 .tmp/
 .superpowers/
+.worktrees/
 data/
 *.db
 *.db-shm

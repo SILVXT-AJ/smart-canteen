@@ -144,6 +144,10 @@ export default function Login() {
               {submittingMode === 'guest' ? 'Continuing as guest...' : 'Continue as guest'}
             </Button>
 
+            <p className="mt-2 text-center text-xs text-flame/65">
+              Temporary 2-hour session. Logging out ends access to guest orders.
+            </p>
+
             <p className="mt-5 text-center text-sm text-flame/65">
               New student?{' '}
               <Link

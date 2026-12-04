@@ -250,15 +250,29 @@ test('placeOrder computes authoritative prices server-side, validates qty 1..20,
   }
 })
 
-test('guest sign-in creates ephemeral student, reuses active guest session, rejects password login, and prunes stale guests', async () => {
+test('guest sign-in creates ephemeral student, reuses active guest session, rejects password login, and prunes stale guests', async (t) => {
   const ctx = await startTestServer()
   try {
-    // Seed a regular student and a stale (>24h) guest profile to verify selective cleanup
+    // 0. Signup rejects reserved @guest.local domain
+    const reservedSignup = await apiRequest(ctx.baseUrl, '/api/auth/signup', {
+      method: 'POST',
+      body: { email: 'alice@guest.local', password: 'password123', fullName: 'Alice' },
+    })
+    assert.equal(reservedSignup.status, 400)
+
+    // Seed a regular student, a non-stale (<24h) guest, and a stale (>24h) guest with an order
     const regular = await apiRequest(ctx.baseUrl, '/api/auth/signup', {
       method: 'POST',
       body: { email: 'regular@college.edu', password: 'password123', fullName: 'Regular Student' },
     })
     assert.equal(regular.status, 201)
+
+    const freshTime = new Date(Date.now() - 1 * 60 * 60 * 1000).toISOString()
+    ctx.db
+      .prepare(
+        'INSERT INTO profiles (id, email, password_hash, full_name, role, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .run('fresh-guest-id', 'guest-fresh01@guest.local', '!', 'Guest Student', 'student', freshTime)
 
     const staleTime = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString()
     ctx.db
@@ -266,6 +280,16 @@ test('guest sign-in creates ephemeral student, reuses active guest session, reje
         'INSERT INTO profiles (id, email, password_hash, full_name, role, created_at) VALUES (?, ?, ?, ?, ?, ?)',
       )
       .run('stale-guest-id', 'guest-stale01@guest.local', '!', 'Guest Student', 'student', staleTime)
+    ctx.db
+      .prepare(
+        'INSERT INTO orders (id, order_number, user_id, status, total, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run('stale-order-id', 999, 'stale-guest-id', 'pending', 45, '', staleTime, staleTime)
+    ctx.db
+      .prepare(
+        'INSERT INTO order_items (id, order_id, menu_item_id, item_name, unit_price, quantity) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .run('stale-item-id', 'stale-order-id', '11111111-1111-4111-8111-111111111101', 'Masala Dosa', 45, 1)
 
     // 1. Create ephemeral guest session
     const guest = await apiRequest(ctx.baseUrl, '/api/auth/guest', { method: 'POST' })
@@ -275,19 +299,28 @@ test('guest sign-in creates ephemeral student, reuses active guest session, reje
     assert.match(guest.json.user.email, /^guest-[a-z0-9-]+@guest\.local$/)
     assert.match(guest.setCookie ?? '', /sc_session=.*;.*HttpOnly.*Max-Age=7200/)
 
-    // Stale guest pruned; regular student preserved
-    const staleRow = ctx.db.prepare('SELECT id FROM profiles WHERE id = ?').get('stale-guest-id')
-    assert.equal(staleRow, undefined)
-    const regularRow = ctx.db.prepare('SELECT id FROM profiles WHERE id = ?').get(regular.json.user.id)
-    assert.ok(regularRow)
+    // Stale guest and its cascaded order/items pruned; fresh guest and regular student preserved
+    assert.equal(ctx.db.prepare('SELECT id FROM profiles WHERE id = ?').get('stale-guest-id'), undefined)
+    assert.equal(ctx.db.prepare('SELECT id FROM orders WHERE id = ?').get('stale-order-id'), undefined)
+    assert.equal(ctx.db.prepare('SELECT id FROM order_items WHERE id = ?').get('stale-item-id'), undefined)
+    assert.ok(ctx.db.prepare('SELECT id FROM profiles WHERE id = ?').get('fresh-guest-id'))
+    assert.ok(ctx.db.prepare('SELECT id FROM profiles WHERE id = ?').get(regular.json.user.id))
 
-    // 2. Reuse existing guest session when called again with guest cookie
+    // /api/auth/me recognizes active guest session
+    const guestMe = await apiRequest(ctx.baseUrl, '/api/auth/me', { cookie: guest.cookie })
+    assert.equal(guestMe.status, 200)
+    assert.equal(guestMe.json.user.id, guest.json.user.id)
+
+    // 2. Reuse existing guest session without creating duplicate profile rows
+    const profileCountBeforeReuse = ctx.db.prepare('SELECT COUNT(*) AS n FROM profiles').get().n
     const reused = await apiRequest(ctx.baseUrl, '/api/auth/guest', {
       method: 'POST',
       cookie: guest.cookie,
     })
     assert.equal(reused.status, 200)
     assert.equal(reused.json.user.id, guest.json.user.id)
+    assert.match(reused.setCookie ?? '', /sc_session=.*;.*HttpOnly.*Max-Age=7200/)
+    assert.equal(ctx.db.prepare('SELECT COUNT(*) AS n FROM profiles').get().n, profileCountBeforeReuse)
 
     // 3. Password login against guest email is always rejected
     for (const attempt of ['!', 'password123', '']) {
@@ -298,7 +331,7 @@ test('guest sign-in creates ephemeral student, reuses active guest session, reje
       assert.equal(loginRes.status, 401)
     }
 
-    // 4. Guest can browse menu, place an order, and cancel it
+    // 4. Guest can browse menu, place an order, view it in /api/orders, and cancel it
     const menuRes = await apiRequest(ctx.baseUrl, '/api/menu', { cookie: guest.cookie })
     assert.equal(menuRes.status, 200)
     assert.equal(menuRes.json.length, 5)
@@ -310,12 +343,24 @@ test('guest sign-in creates ephemeral student, reuses active guest session, reje
     })
     assert.equal(orderRes.status, 201)
 
+    const ordersRes = await apiRequest(ctx.baseUrl, '/api/orders', { cookie: guest.cookie })
+    assert.equal(ordersRes.status, 200)
+    assert.equal(ordersRes.json.length, 1)
+    assert.equal(ordersRes.json[0].id, orderRes.json.id)
+
     const cancelRes = await apiRequest(
       ctx.baseUrl,
       `/api/orders/${orderRes.json.id}/cancel`,
       { method: 'POST', cookie: guest.cookie },
     )
     assert.equal(cancelRes.status, 200)
+
+    // 5. Guest session token expires after 2 hours
+    const futureMs = Date.now() + 2 * 60 * 60 * 1000 + 1000
+    t.mock.method(Date, 'now', () => futureMs)
+    const expiredMe = await apiRequest(ctx.baseUrl, '/api/auth/me', { cookie: guest.cookie })
+    assert.equal(expiredMe.status, 200)
+    assert.equal(expiredMe.json.user, null)
   } finally {
     await ctx.close()
   }

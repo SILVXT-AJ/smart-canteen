@@ -173,7 +173,7 @@ export function createApiServer(db, options = {}) {
         const fullName = String(body.fullName ?? '').trim()
 
         if (!fullName) return sendJson(res, 400, { error: 'Enter your full name.' })
-        if (!email || !email.includes('@')) {
+        if (!email || !email.includes('@') || email.endsWith(GUEST_EMAIL_DOMAIN)) {
           return sendJson(res, 400, { error: 'Enter a valid email address.' })
         }
         if (password.length < 6) {
@@ -220,15 +220,17 @@ export function createApiServer(db, options = {}) {
 
       if (method === 'POST' && pathname === '/api/auth/guest') {
         const existingGuest = getAuthUser(req)
-        if (existingGuest?.email?.endsWith(GUEST_EMAIL_DOMAIN)) {
+        if (
+          existingGuest?.email?.startsWith('guest-') &&
+          existingGuest.email.endsWith(GUEST_EMAIL_DOMAIN)
+        ) {
           return sendUserSession(res, 200, existingGuest, secret, GUEST_SESSION_TTL_MS)
         }
 
         const cutoffIso = new Date(Date.now() - GUEST_RETENTION_MS).toISOString()
-        db.prepare('DELETE FROM profiles WHERE email LIKE ? AND created_at < ?').run(
-          `%${GUEST_EMAIL_DOMAIN}`,
-          cutoffIso,
-        )
+        db.prepare(
+          "DELETE FROM profiles WHERE email LIKE ? AND password_hash = '!' AND created_at < ?",
+        ).run(`guest-%${GUEST_EMAIL_DOMAIN}`, cutoffIso)
 
         const id = crypto.randomUUID()
         const email = `guest-${id.slice(0, 8)}${GUEST_EMAIL_DOMAIN}`

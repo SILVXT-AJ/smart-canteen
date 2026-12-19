@@ -24,8 +24,14 @@
     adminOrdersError: '',
     adminOrderFilter: 'all',
     adminBusyOrderId: null,
+    adminConfirmCancelId: null,
+    adminSummary: null,
+    adminSeedingDemo: false,
     adminMenuError: '',
     adminEditingId: null,
+    counterTickets: [],
+    counterLoaded: false,
+    counterError: '',
     toast: '',
     toastTone: 'success',
   }
@@ -165,6 +171,7 @@
       alert: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>',
       logout: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>',
       staff: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+      board: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>',
       close: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
     }
     return icons[name] || ''
@@ -222,7 +229,12 @@
     if (!silent) state.adminOrdersError = ''
     try {
       const qs = state.adminOrderFilter !== 'all' ? `?status=${encodeURIComponent(state.adminOrderFilter)}` : ''
-      state.adminOrders = await apiFetch(`/api/admin/orders${qs}`)
+      const [orders, summary] = await Promise.all([
+        apiFetch(`/api/admin/orders${qs}`),
+        apiFetch('/api/admin/summary').catch(() => state.adminSummary),
+      ])
+      state.adminOrders = orders
+      state.adminSummary = summary
       state.adminOrdersLoaded = true
     } catch (err) {
       if (!silent) {
@@ -233,9 +245,27 @@
     render()
   }
 
+  async function loadCounter(silent = false) {
+    if (!silent) state.counterError = ''
+    try {
+      state.counterTickets = await apiFetch('/api/counter')
+      state.counterLoaded = true
+    } catch (err) {
+      if (!silent) {
+        state.counterError = friendlyError(err, 'Could not load pickup board.')
+        state.counterLoaded = true
+      }
+    }
+    render()
+  }
+
   function syncPolling() {
     if (pollTimer) clearInterval(pollTimer)
     const path = currentPath()
+    if (path === '/counter') {
+      pollTimer = setInterval(() => loadCounter(true), 10000)
+      return
+    }
     if (!state.user) return
     if (path === '/orders') {
       const hasActive = state.orders.some((o) => ['pending', 'preparing', 'ready'].includes(o.status))
@@ -249,6 +279,9 @@
 
   function onRouteChange() {
     const path = currentPath()
+    if (path === '/counter') {
+      loadCounter()
+    }
     if (!state.authLoading && state.user) {
       if ((path === '/' || path === '/cart' || path === '/admin/menu') && !state.menuLoaded) {
         loadMenu()
@@ -288,6 +321,7 @@
       { to: '/', label: 'Menu', iconName: 'utensils' },
       { to: '/cart', label: 'Cart', iconName: 'bag', badge: count },
       { to: '/orders', label: 'My Orders', iconName: 'orders' },
+      { to: '/counter', label: 'Pickup Board', iconName: 'board' },
     ]
     const adminLinks = isAdmin
       ? [
@@ -369,7 +403,12 @@
 
         <nav class="bottom-nav" aria-label="Mobile navigation">
           <div class="bottom-nav-grid">
-            ${[...studentLinks, ...(isAdmin ? [{ to: '/admin/orders', label: 'Staff', iconName: 'staff' }] : [])]
+            ${[
+              ...studentLinks.slice(0, 3),
+              isAdmin
+                ? { to: '/admin/orders', label: 'Staff', iconName: 'staff' }
+                : { to: '/counter', label: 'Board', iconName: 'board' },
+            ]
               .map(
                 (n) => `
                 <a href="${n.to}" data-link="${n.to}" class="bottom-tab ${path === n.to ? 'active' : ''}">
@@ -789,6 +828,11 @@
     return renderShell('My Orders', body)
   }
 
+  function waitingMinutes(iso) {
+    const ms = Date.now() - new Date(iso).getTime()
+    return Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 60000) : 0
+  }
+
   function renderAdminOrdersPage() {
     if (!state.user || state.user.role !== 'admin') {
       return renderShell('Staff Orders', `<div class="empty-state"><h2>Admin access required</h2><a href="/" data-link="/" class="btn btn-primary">Back to Menu</a></div>`)
@@ -799,30 +843,79 @@
       preparing: [{ status: 'ready', label: 'Mark ready', cls: 'btn-primary' }, { status: 'cancelled', label: 'Cancel', cls: 'btn-destructive' }],
       ready: [{ status: 'completed', label: 'Mark completed', cls: 'btn-primary' }],
     }
+    const s = state.adminSummary
+    const kpiHtml = s
+      ? `
+        <section class="kpi-grid" aria-label="Today's summary">
+          <div class="kpi-card">
+            <span class="kpi-label">Today's revenue</span>
+            <span class="kpi-value">${formatRupees(s.revenue_today)}</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Active queue</span>
+            <span class="kpi-value">${s.active_count}</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Completed today</span>
+            <span class="kpi-value">${s.completed_today}</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Top dish today</span>
+            <span class="kpi-value" style="font-size:17px;">${s.top_dish ? `${esc(s.top_dish.name)} (${s.top_dish.quantity})` : 'No orders yet'}</span>
+          </div>
+        </section>
+      `
+      : ''
+
+    const batches = s?.prep_batches || []
+    const prepHtml = batches.length
+      ? `
+        <section class="prep-strip" aria-label="Prep queue">
+          <strong style="font-size:14px;">Prep queue</strong>
+          ${batches.map((b) => `<span class="prep-chip"><strong>${b.quantity}×</strong> ${esc(b.item_name)}</span>`).join('')}
+        </section>
+      `
+      : ''
 
     const body = `
       <div class="stack">
+        ${kpiHtml}
+        ${prepHtml}
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
           <div class="chips-row">
-            ${statuses.map((s) => `<button type="button" class="chip ${state.adminOrderFilter === s ? 'active' : ''}" data-action="admin-filter" data-status="${s}" style="text-transform:capitalize;">${s}</button>`).join('')}
+            ${statuses.map((st) => `<button type="button" class="chip ${state.adminOrderFilter === st ? 'active' : ''}" data-action="admin-filter" data-status="${st}" style="text-transform:capitalize;">${st}</button>`).join('')}
           </div>
-          <button type="button" class="btn btn-outline btn-sm" data-action="refresh-admin-orders">Refresh</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a href="/counter" data-link="/counter" class="btn btn-outline btn-sm">Pickup board</a>
+            <a href="/api/admin/orders.csv" download="canteen-orders.csv" class="btn btn-outline btn-sm">Export CSV</a>
+            <button type="button" class="btn btn-secondary btn-sm" data-action="admin-seed-demo" ${state.adminSeedingDemo ? 'disabled' : ''}>${state.adminSeedingDemo ? 'Seeding...' : 'Seed demo orders'}</button>
+            <button type="button" class="btn btn-outline btn-sm" data-action="refresh-admin-orders">Refresh</button>
+          </div>
         </div>
         ${state.adminOrdersError ? `<div class="alert-error" role="alert"><span>${esc(state.adminOrdersError)}</span></div>` : ''}
         ${
           state.adminOrders.length === 0
-            ? `<div class="empty-state"><h2 style="margin:0;">No orders in queue</h2></div>`
+            ? `<div class="empty-state">
+                <h2 style="margin:0;font-size:18px;">No orders in queue</h2>
+                <p class="muted" style="margin:0;">Seed sample orders for a live demo or wait for student orders.</p>
+              </div>`
             : `<div class="orders-list">
                 ${state.adminOrders
-                  .map(
-                    (o) => `
+                  .map((o) => {
+                    const mins = waitingMinutes(o.created_at)
+                    const isLate = o.status === 'pending' && mins >= 5
+                    const confirmingCancel = state.adminConfirmCancelId === o.id
+                    return `
                     <article class="card">
                       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
                         <div>
                           <h3 style="margin:0;font-size:16px;">Order #${o.order_number} · ${esc(o.customer_name || o.customer_email)}</h3>
                           <span class="muted">${esc(o.customer_email)} · ${esc(formatTime(o.created_at))}</span>
                         </div>
-                        <span class="pill pill-${esc(o.status)}">${esc(o.status)}</span>
+                        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                          ${isLate ? `<span class="pill pill-waiting">Waiting ${mins}m</span>` : ''}
+                          <span class="pill pill-${esc(o.status)}">${esc(o.status)}</span>
+                        </div>
                       </div>
                       <ul class="order-items-list">
                         ${(o.order_items || []).map((l) => `<li class="order-line"><span><strong>${l.quantity}×</strong> ${esc(l.item_name)}</span><span>${formatRupees(l.unit_price * l.quantity)}</span></li>`).join('')}
@@ -830,20 +923,96 @@
                       ${o.note ? `<div class="note-box">Note: ${esc(o.note)}</div>` : ''}
                       <div class="order-footer">
                         <span class="price">Total ${formatRupees(o.total)}</span>
-                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                          ${(nextAction[o.status] || [])
-                            .map((a) => `<button type="button" class="btn ${a.cls} btn-sm" data-action="admin-status" data-id="${esc(o.id)}" data-status="${a.status}" ${state.adminBusyOrderId === o.id ? 'disabled' : ''}>${a.label}</button>`)
-                            .join('')}
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                          ${
+                            confirmingCancel
+                              ? `<span class="muted">Cancel #${o.order_number}?</span>
+                                 <button type="button" class="btn btn-destructive btn-sm" data-action="admin-status" data-id="${esc(o.id)}" data-status="cancelled" ${state.adminBusyOrderId === o.id ? 'disabled' : ''}>Confirm cancel</button>
+                                 <button type="button" class="btn btn-outline btn-sm" data-action="admin-abort-cancel">Keep</button>`
+                              : (nextAction[o.status] || [])
+                                  .map((a) =>
+                                    a.status === 'cancelled'
+                                      ? `<button type="button" class="btn ${a.cls} btn-sm" data-action="admin-ask-cancel" data-id="${esc(o.id)}" ${state.adminBusyOrderId === o.id ? 'disabled' : ''}>${a.label}</button>`
+                                      : `<button type="button" class="btn ${a.cls} btn-sm" data-action="admin-status" data-id="${esc(o.id)}" data-status="${a.status}" ${state.adminBusyOrderId === o.id ? 'disabled' : ''}>${a.label}</button>`,
+                                  )
+                                  .join('')
+                          }
                         </div>
                       </div>
-                    </article>`,
-                  )
+                    </article>`
+                  })
                   .join('')}
               </div>`
         }
       </div>
     `
     return renderShell('Staff Orders', body)
+  }
+
+  function renderCounterPage() {
+    if (!state.counterLoaded) {
+      return renderShell(
+        'Pickup Board',
+        `<div class="counter-board">
+          <div class="skeleton" style="height:240px;"></div>
+          <div class="skeleton" style="height:240px;"></div>
+        </div>`,
+      )
+    }
+
+    if (state.counterError) {
+      return renderShell(
+        'Pickup Board',
+        `<div class="alert-error" role="alert">
+          <span>${icon('alert')} ${esc(state.counterError)}</span>
+          <button type="button" class="btn btn-outline btn-sm" data-action="refresh-counter">Try again</button>
+        </div>`,
+      )
+    }
+
+    const preparing = state.counterTickets.filter((t) => t.status === 'preparing')
+    const ready = state.counterTickets.filter((t) => t.status === 'ready')
+
+    const renderTickets = (list, isReady) =>
+      list.length
+        ? `<div class="counter-tickets">
+            ${list
+              .map(
+                (t) => `
+                <div class="counter-ticket ${isReady ? 'counter-ticket-ready' : ''}">
+                  <span class="counter-ticket-num">#${t.order_number}</span>
+                  <span class="muted">${t.item_count} ${t.item_count === 1 ? 'item' : 'items'}</span>
+                </div>`,
+              )
+              .join('')}
+          </div>`
+        : `<p class="muted" style="margin:0;">${isReady ? 'No orders waiting at the counter.' : 'No orders currently cooking.'}</p>`
+
+    const body = `
+      <div class="stack">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <span class="muted">Live canteen pickup status (refreshes every 10s)</span>
+          <button type="button" class="btn btn-outline btn-sm" data-action="refresh-counter">Refresh</button>
+        </div>
+        <div class="counter-board">
+          <section class="counter-col" aria-label="Preparing orders">
+            <div class="counter-col-head">
+              <h2 class="section-title" style="margin:0;">Preparing</h2>
+              <span class="pill pill-preparing">${preparing.length}</span>
+            </div>
+            ${renderTickets(preparing, false)}
+          </section>
+          <section class="counter-col" aria-label="Ready for pickup">
+            <div class="counter-col-head">
+              <h2 class="section-title" style="margin:0;">Ready for pickup</h2>
+              <span class="pill pill-ready">${ready.length}</span>
+            </div>
+            ${renderTickets(ready, true)}
+          </section>
+        </div>
+      </div>
+    `
+    return renderShell('Pickup Board', body)
   }
 
   function renderAdminMenuPage() {
@@ -934,6 +1103,7 @@
     else if (path === '/orders') html = renderOrdersPage()
     else if (path === '/admin/orders') html = renderAdminOrdersPage()
     else if (path === '/admin/menu') html = renderAdminMenuPage()
+    else if (path === '/counter') html = renderCounterPage()
     else html = renderMenuPage()
 
     app.innerHTML = html
@@ -1057,9 +1227,32 @@
       loadAdminOrders()
     } else if (action === 'refresh-admin-orders') {
       loadAdminOrders()
+    } else if (action === 'refresh-counter') {
+      loadCounter()
+    } else if (action === 'admin-seed-demo') {
+      if (state.adminSeedingDemo) return
+      state.adminSeedingDemo = true
+      render()
+      try {
+        await apiFetch('/api/admin/demo-orders', { method: 'POST' })
+        await loadAdminOrders(true)
+        showToast('Added 3 demo orders')
+      } catch (err) {
+        showToast(friendlyError(err, 'Could not seed demo orders.'), 'error')
+      } finally {
+        state.adminSeedingDemo = false
+        render()
+      }
+    } else if (action === 'admin-ask-cancel') {
+      state.adminConfirmCancelId = id
+      render()
+    } else if (action === 'admin-abort-cancel') {
+      state.adminConfirmCancelId = null
+      render()
     } else if (action === 'admin-status') {
       const status = btn.getAttribute('data-status')
       state.adminBusyOrderId = id
+      state.adminConfirmCancelId = null
       render()
       try {
         await apiFetch(`/api/admin/orders/${encodeURIComponent(id)}/status`, {

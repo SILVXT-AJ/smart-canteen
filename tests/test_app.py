@@ -213,6 +213,58 @@ class SmartCanteenTests(unittest.TestCase):
             self.assertEqual(step.status_code, 200)
             self.assertEqual(step.get_json()["status"], next_status)
 
+    def test_kitchen_summary_csv_demo_seed_and_counter_board(self) -> None:
+        # Student cannot access admin summary, CSV export, or demo seeder
+        self._signup("viewer@college.edu")
+        self.assertEqual(self.client.get("/api/admin/summary").status_code, 403)
+        self.assertEqual(self.client.get("/api/admin/orders.csv").status_code, 403)
+        self.assertEqual(self.client.post("/api/admin/demo-orders").status_code, 403)
+
+        # Student places an order with leading '=' in note to verify CSV sanitization
+        menu = self.client.get("/api/menu").get_json()
+        self.client.post(
+            "/api/orders",
+            json={"items": [{"menu_item_id": menu[0]["id"], "quantity": 2}], "note": "=CMD()"},
+        )
+
+        admin_client = self.app.test_client()
+        self.assertEqual(
+            admin_client.post(
+                "/api/auth/login", json={"email": DEMO_ADMIN_EMAIL, "password": "admin1234"}
+            ).status_code,
+            200,
+        )
+
+        seeded = admin_client.post("/api/admin/demo-orders")
+        self.assertEqual(seeded.status_code, 201)
+        self.assertEqual(seeded.get_json()["created"], 3)
+
+        summary = admin_client.get("/api/admin/summary")
+        self.assertEqual(summary.status_code, 200)
+        data = summary.get_json()
+        self.assertGreaterEqual(data["active_count"], 4)
+        self.assertGreater(data["revenue_today"], 0)
+        self.assertTrue(len(data["prep_batches"]) >= 1)
+        self.assertIsNotNone(data["top_dish"])
+
+        csv_res = admin_client.get("/api/admin/orders.csv")
+        self.assertEqual(csv_res.status_code, 200)
+        self.assertIn("text/csv", csv_res.content_type)
+        csv_text = csv_res.data.decode("utf-8")
+        self.assertIn("order_number,status,total", csv_text)
+        self.assertIn("'=CMD()", csv_text)
+
+        # Counter route & non-PII live board work without exposing customer emails
+        self.assertEqual(self.app.test_client().get("/counter").status_code, 200)
+        counter = self.app.test_client().get("/api/counter")
+        self.assertEqual(counter.status_code, 200)
+        tickets = counter.get_json()
+        self.assertTrue(all(t["status"] in ("preparing", "ready") for t in tickets))
+        self.assertTrue(any(t["status"] == "ready" for t in tickets))
+        for ticket in tickets:
+            self.assertNotIn("customer_email", ticket)
+            self.assertNotIn("email", ticket)
+
 
 if __name__ == "__main__":
     unittest.main()

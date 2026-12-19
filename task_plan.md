@@ -1,16 +1,12 @@
-# Task Plan — Smart Canteen Student UI (SQLite Edition)
+# Task Plan — Smart Canteen (Python Flask + SQLite Edition)
 
-> **Status:** Complete on branch `feat/sqlite-backend-minimal-ui` — All checks passing; ready to merge/push.
+> **Status:** Active on branch `main` — Student ordering, Staff Kitchen dashboard, Pickup Board (`/counter`), and automated tests complete.
 
 ---
 
 ## Completed Tasks
-- [x] **Task 1 — SQLite Schema & Seed**: `sqlite/schema.sql`, `sqlite/seed.sql`, `server/db.js`
-- [x] **Task 2 — Zero-Dependency Node API & Auth**: `server/index.js`, `server/dev.js`, `vite.config.js`, `server/api.test.js` (TDD RED→GREEN)
-- [x] **Task 3 — Static Dish Images**: 3 generated photos in `public/images/menu/` (`masala-dosa.jpg`, `veg-fried-rice.jpg`, `paneer-roll.jpg`); remaining 2 beverages use static `Utensils` fallback
-- [x] **Task 4 — Frontend Auth & API Layer**: `src/lib/api/client.js`, `menu.js`, `orders.js`, `AuthContext.jsx`, `errors.js`, `src/lib/utils.test.js`
-- [x] **Task 5 — Minimal UI Polish**: Static images, flat cards (no hover shadow), flat `Skeleton` blocks (no `animate-pulse`)
-- [x] **Task 6 — Cart Page**: `CartLine.jsx`, `CartSummary.jsx`, `Cart.jsx`, `src/lib/cart.js`, `src/lib/cart.test.js`
-- [x] **Task 7 — My Orders & Cancel**: `StatusBadge.jsx`, `OrderCard.jsx`, `MyOrders.jsx` (newest first, pending-only cancel, manual refresh + 15s active polling)
-- [x] **Task 8 — Documentation & ADRs**: `docs/decisions/ADR-001-sqlite-over-cloud-supabase.md`, `gemini.md`, `setup.md`, `findings.md`, `progress.md`, `.github/workflows/ci.yml`
-- [x] **Task 9 — Final Verification & Whole-Branch Review**: Whole-branch review passed after fixing Important cart-cap and stale-item checkout findings (`7/7` tests, lint, build green).
+- [x] **Stack Migration**: Archived React/Vite/Node codebase on `archive/react-node` (`bab3730`); moved `main` to Python `Flask` + plain HTML/CSS/JS + local SQLite (`data/canteen.db`).
+- [x] **Database & Auth**: Auto-initialized `sqlite/schema.sql` + `sqlite/seed.sql` in [db.py](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/db.py) with `hashlib.scrypt` passwords, HMAC-signed `HttpOnly` cookies, guest login, and [promote_admin.py](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/promote_admin.py).
+- [x] **Student Flow**: Menu search/category filter/popular strip, `localStorage` cart (`1..20` qty + 200-char note), server-side order pricing, My Orders, and pending-only cancellation.
+- [x] **Kitchen Staff & Pickup Board**: Daily KPI summary (`GET /api/admin/summary`), grouped Prep Batch Strip, wait-time aging flags (`>= 5m`), 2-step inline cancel confirmation, CSV export (`GET /api/admin/orders.csv`), 1-click demo order seeder (`POST /api/admin/demo-orders`), and non-PII live Pickup Board (`/counter`, `GET /api/counter`).
+- [x] **CI & Documentation**: Python 3.12 `unittest` CI workflow, token guard, `setup.md`, `README.md`, `gemini.md`, and `docs/decisions/ADR-002-python-flask-vanilla-js-for-lab.md`.

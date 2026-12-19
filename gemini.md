@@ -127,9 +127,11 @@
 }
 ```
 
-### Admin Endpoints (`/api/admin/*`)
+### Admin & Counter Endpoints
 - `POST /api/admin/menu`, `PATCH /api/admin/menu/<item_id>`, `DELETE /api/admin/menu/<item_id>`: Admin-only (`403` for students) menu CRUD.
 - `GET /api/admin/orders`, `PATCH /api/admin/orders/<order_id>/status`: Admin-only queue and validated transitions (`pending -> preparing|cancelled`, `preparing -> ready|cancelled`, `ready -> completed`).
+- `GET /api/admin/summary`, `GET /api/admin/orders.csv`, `POST /api/admin/demo-orders`: Admin-only daily KPIs + grouped prep batches, sanitized CSV export, and 3-order demo seeder.
+- `GET /api/counter`: Public read-only ticket feed (`order_number`, `status`, `item_count`, `updated_at` for `preparing`/`ready` orders; zero PII).
 
 ---
 
@@ -148,4 +150,4 @@
 - **2026-11-25**: Initialized Project Constitution under Protocol 0 (Supabase architecture).
 - **2026-12-03**: Switched backend to local SQLite (`data/canteen.db`) + zero-dependency Node API (`server/index.js`) per `ADR-001`.
 - **2026-12-04**: Added ephemeral guest sign-in (`POST /api/auth/guest`), admin menu & order queue, and CLI promotion.
-- **2026-12-19**: Converted runtime to Python `Flask` + plain HTML/CSS/JS (`templates/`, `static/`) + standard Python `sqlite3` (`data/canteen.db`) per `ADR-002` for college lab compatibility; prior React + Node implementation archived on branch `archive/react-node`.
+- **2026-12-19**: Converted runtime to Python `Flask` + plain HTML/CSS/JS (`templates/`, `static/`) + standard Python `sqlite3` (`data/canteen.db`) per `ADR-002` for college lab compatibility; added Staff Kitchen KPIs/Prep Queue/CSV/Demo Seeder and `/counter` Pickup Board.

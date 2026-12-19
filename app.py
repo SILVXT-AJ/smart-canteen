@@ -1,6 +1,8 @@
 import base64
+import csv
 import hashlib
 import hmac
+import io
 import json
 import os
 import secrets
@@ -206,8 +208,36 @@ def create_app(db_path: Path | str | None = None, session_secret: str | None = N
     @app.get("/orders")
     @app.get("/admin/orders")
     @app.get("/admin/menu")
+    @app.get("/counter")
     def index_page():
         return render_template("index.html")
+
+    @app.get("/api/counter")
+    def counter_board():
+        conn = get_db()
+        rows = conn.execute(
+            """
+            SELECT o.order_number, o.status, o.updated_at,
+                   COALESCE(SUM(oi.quantity), 0) AS item_count
+            FROM orders o
+            LEFT JOIN order_items oi ON oi.order_id = o.id
+            WHERE o.status IN ('preparing', 'ready')
+            GROUP BY o.id
+            ORDER BY o.updated_at DESC, o.order_number DESC
+            LIMIT 24
+            """
+        ).fetchall()
+        return jsonify(
+            [
+                {
+                    "order_number": int(r["order_number"]),
+                    "status": r["status"],
+                    "item_count": int(r["item_count"]),
+                    "updated_at": r["updated_at"],
+                }
+                for r in rows
+            ]
+        )
 
     @app.get("/api/health")
     def health():
@@ -447,6 +477,158 @@ def create_app(db_path: Path | str | None = None, session_secret: str | None = N
                 """
             ).fetchall()
         return jsonify(map_orders(conn, rows))
+
+    @app.get("/api/admin/summary")
+    @require_admin
+    def admin_summary(_admin):
+        conn = get_db()
+        today_prefix = datetime.now(timezone.utc).date().isoformat() + "%"
+        stats = conn.execute(
+            """
+            SELECT
+              COALESCE(SUM(CASE WHEN created_at LIKE ? AND status != 'cancelled' THEN total ELSE 0 END), 0) AS revenue_today,
+              SUM(CASE WHEN created_at LIKE ? AND status = 'completed' THEN 1 ELSE 0 END) AS completed_today,
+              SUM(CASE WHEN created_at LIKE ? AND status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_today,
+              SUM(CASE WHEN status IN ('pending', 'preparing', 'ready') THEN 1 ELSE 0 END) AS active_count
+            FROM orders
+            """,
+            (today_prefix, today_prefix, today_prefix),
+        ).fetchone()
+
+        top_row = conn.execute(
+            """
+            SELECT oi.item_name AS name, SUM(oi.quantity) AS quantity
+            FROM order_items oi
+            JOIN orders o ON o.id = oi.order_id
+            WHERE o.created_at LIKE ? AND o.status != 'cancelled'
+            GROUP BY oi.item_name
+            ORDER BY quantity DESC, oi.item_name ASC
+            LIMIT 1
+            """,
+            (today_prefix,),
+        ).fetchone()
+
+        batch_rows = conn.execute(
+            """
+            SELECT oi.item_name, SUM(oi.quantity) AS quantity
+            FROM order_items oi
+            JOIN orders o ON o.id = oi.order_id
+            WHERE o.status IN ('pending', 'preparing')
+            GROUP BY oi.item_name
+            ORDER BY quantity DESC, oi.item_name ASC
+            """
+        ).fetchall()
+
+        return jsonify(
+            {
+                "revenue_today": round(float(stats["revenue_today"] or 0), 2),
+                "completed_today": int(stats["completed_today"] or 0),
+                "cancelled_today": int(stats["cancelled_today"] or 0),
+                "active_count": int(stats["active_count"] or 0),
+                "top_dish": (
+                    {"name": top_row["name"], "quantity": int(top_row["quantity"])}
+                    if top_row
+                    else None
+                ),
+                "prep_batches": [
+                    {"item_name": r["item_name"], "quantity": int(r["quantity"])}
+                    for r in batch_rows
+                ],
+            }
+        )
+
+    @app.get("/api/admin/orders.csv")
+    @require_admin
+    def admin_orders_csv(_admin):
+        def csv_safe(val) -> str:
+            text = str(val or "")
+            return f"'{text}" if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
+
+        conn = get_db()
+        rows = conn.execute(
+            """
+            SELECT o.id, o.order_number, o.status, o.total, o.note, o.created_at,
+                   p.full_name AS customer_name, p.email AS customer_email
+            FROM orders o
+            JOIN profiles p ON p.id = o.user_id
+            ORDER BY o.created_at DESC, o.order_number DESC
+            """
+        ).fetchall()
+        mapped = map_orders(conn, rows)
+
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(
+            ["order_number", "status", "total", "items", "note", "customer_name", "customer_email", "created_at"]
+        )
+        for o in mapped:
+            items_str = "; ".join(f"{l['quantity']}x {l['item_name']}" for l in o["order_items"])
+            writer.writerow(
+                [
+                    o["order_number"],
+                    o["status"],
+                    f"{o['total']:.2f}",
+                    csv_safe(items_str),
+                    csv_safe(o["note"]),
+                    csv_safe(o.get("customer_name")),
+                    csv_safe(o.get("customer_email")),
+                    o["created_at"],
+                ]
+            )
+
+        resp = make_response(buf.getvalue(), 200)
+        resp.headers["Content-Type"] = "text/csv; charset=utf-8"
+        resp.headers["Content-Disposition"] = 'attachment; filename="canteen-orders.csv"'
+        return resp
+
+    @app.post("/api/admin/demo-orders")
+    @require_admin
+    def admin_seed_demo_orders(_admin):
+        conn = get_db()
+        items = conn.execute(
+            "SELECT id, name, price FROM menu_items WHERE is_available = 1 ORDER BY category, name LIMIT 3"
+        ).fetchall()
+        if not items:
+            return jsonify({"error": "No available menu items to seed orders."}), 400
+
+        demo_email = "demo.student@canteen.local"
+        demo_row = conn.execute("SELECT id FROM profiles WHERE email = ?", (demo_email,)).fetchone()
+        now_dt = datetime.now(timezone.utc)
+
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            if demo_row:
+                student_id = demo_row["id"]
+            else:
+                student_id = str(uuid.uuid4())
+                conn.execute(
+                    "INSERT INTO profiles (id, email, password_hash, full_name, role, created_at) VALUES (?, ?, ?, ?, 'student', ?)",
+                    (student_id, demo_email, hash_password(secrets.token_hex(12)), "Demo Student", now_dt.isoformat()),
+                )
+
+            next_num = conn.execute("SELECT COALESCE(MAX(order_number), 0) + 1 FROM orders").fetchone()[0]
+            specs = [
+                ("pending", (now_dt - timedelta(minutes=7)).isoformat(), "Extra crispy please", [(items[0], 2)]),
+                ("preparing", (now_dt - timedelta(minutes=3)).isoformat(), "Less spicy", [(items[min(1, len(items) - 1)], 1), (items[0], 1)]),
+                ("ready", (now_dt - timedelta(minutes=1)).isoformat(), "", [(items[-1], 2)]),
+            ]
+            for idx, (status, ts, note, lines) in enumerate(specs):
+                oid = str(uuid.uuid4())
+                total = round(sum(float(m["price"]) * qty for m, qty in lines), 2)
+                conn.execute(
+                    "INSERT INTO orders (id, order_number, user_id, status, total, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (oid, next_num + idx, student_id, status, total, note, ts, now_dt.isoformat()),
+                )
+                for m, qty in lines:
+                    conn.execute(
+                        "INSERT INTO order_items (id, order_id, menu_item_id, item_name, unit_price, quantity) VALUES (?, ?, ?, ?, ?, ?)",
+                        (str(uuid.uuid4()), oid, m["id"], m["name"], float(m["price"]), qty),
+                    )
+            conn.commit()
+            return jsonify({"created": len(specs)}), 201
+        except Exception:
+            conn.rollback()
+            return jsonify({"error": "Could not seed demo orders."}), 500
 
     @app.patch("/api/admin/orders/<order_id>/status")
     @require_admin

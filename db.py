@@ -73,6 +73,11 @@ def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> Path:
             menu_count = conn.execute("SELECT COUNT(*) FROM menu_items").fetchone()[0]
             if menu_count == 0:
                 conn.executescript(SEED_PATH.read_text(encoding="utf-8"))
+            else:
+                # Upgrade image paths stored by the archived Node/Vite build
+                conn.execute(
+                    "UPDATE menu_items SET image_url = '/static' || image_url WHERE image_url LIKE '/images/menu/%'"
+                )
 
             if os.environ.get("SEED_DEMO_ADMIN", "true").lower() != "false":
                 admin_count = conn.execute(

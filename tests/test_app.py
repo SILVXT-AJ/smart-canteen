@@ -46,8 +46,19 @@ class SmartCanteenTests(unittest.TestCase):
             ).fetchone()
             self.assertIsNotNone(admin)
             self.assertEqual(admin["role"], "admin")
+
+            with conn:
+                conn.execute("UPDATE menu_items SET image_url = '/images/menu/masala-dosa.jpg'")
         finally:
             conn.close()
+
+        init_db(custom_db)
+        conn2 = get_connection(custom_db)
+        try:
+            img = conn2.execute("SELECT image_url FROM menu_items LIMIT 1").fetchone()[0]
+            self.assertEqual(img, "/static/images/menu/masala-dosa.jpg")
+        finally:
+            conn2.close()
 
     def test_signup_forces_student_role_and_auth_cycle(self) -> None:
         # Unauthenticated menu read is rejected

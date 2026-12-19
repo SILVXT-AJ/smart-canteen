@@ -11,7 +11,7 @@ import { getFriendlyAuthError } from '../lib/errors'
 
 export default function Login() {
   const navigate = useNavigate()
-  const { isAuthenticated, loading: authLoading, signIn, signInAsGuest } = useAuth()
+  const { user, isAuthenticated, loading: authLoading, signIn, signInAsGuest } = useAuth()
 
   const emailId = useId()
   const passwordId = useId()
@@ -23,7 +23,7 @@ export default function Login() {
   const submitting = submittingMode !== null
 
   if (!authLoading && isAuthenticated) {
-    return <Navigate to="/" replace />
+    return <Navigate to={user?.role === 'admin' ? '/admin/orders' : '/'} replace />
   }
 
   async function handleSubmit(event) {
@@ -40,8 +40,9 @@ export default function Login() {
     setError('')
 
     try {
-      await signIn(trimmedEmail, password)
-      navigate('/', { replace: true })
+      const data = await signIn(trimmedEmail, password)
+      const dest = data?.user?.role === 'admin' ? '/admin/orders' : '/'
+      navigate(dest, { replace: true })
     } catch (err) {
       setError(getFriendlyAuthError(err, 'Could not log in. Please try again.'))
     } finally {

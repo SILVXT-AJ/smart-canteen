@@ -1,4 +1,10 @@
-import { ClipboardList, ShoppingBag, UtensilsCrossed } from 'lucide-react'
+import {
+  ClipboardList,
+  ListOrdered,
+  ShoppingBag,
+  SlidersHorizontal,
+  UtensilsCrossed,
+} from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { cn } from '../lib/utils'
 
@@ -8,17 +14,29 @@ const MOBILE_TABS = [
   { to: '/orders', label: 'Orders', icon: ClipboardList },
 ]
 
+const ADMIN_TABS = [
+  { to: '/admin/orders', label: 'Queue', icon: ListOrdered },
+  { to: '/admin/menu', label: 'Dishes', icon: SlidersHorizontal },
+]
+
 /**
  * Fixed mobile bottom navigation (hidden on desktop >= 1024px).
  */
-export default function BottomNav({ cartCount = 0 }) {
+export default function BottomNav({ cartCount = 0, isAdmin = false }) {
+  const tabs = isAdmin ? [...MOBILE_TABS, ...ADMIN_TABS] : MOBILE_TABS
+
   return (
     <nav
       aria-label="Mobile navigation"
       className="fixed inset-x-0 bottom-0 z-20 border-t border-flame/10 bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
-      <div className="mx-auto grid max-w-md grid-cols-3 gap-1 px-2 py-1.5">
-        {MOBILE_TABS.map(({ to, label, icon: Icon, showBadge, end }) => (
+      <div
+        className={cn(
+          'mx-auto grid max-w-md gap-1 px-2 py-1.5',
+          isAdmin ? 'grid-cols-5' : 'grid-cols-3',
+        )}
+      >
+        {tabs.map(({ to, label, icon: Icon, showBadge, end }) => (
           <NavLink
             key={to}
             to={to}

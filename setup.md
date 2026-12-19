@@ -30,9 +30,14 @@ Open `http://localhost:5173`. On first run, `server/db.js` automatically creates
 | :--- | :--- |
 | `npm run dev` | Start SQLite API (`127.0.0.1:3001`) + Vite frontend (`localhost:5173`) together |
 | `npm run dev:api` | Start only the Node/SQLite API server |
+| `npm run admin:promote -- <email>` | Promote an existing student profile in `data/canteen.db` to `admin` |
 | `npm test` | Run automated Node API & utility unit tests (`node --test`) |
 | `npm run lint` | Run ESLint across `src/`, `server/`, and config files |
 | `npm run build` | Build production frontend bundle into `dist/` |
+
+### Local Demo Admin & Guest Sign-In
+- **Demo Staff Account (non-production only):** `admin@canteen.local` / `admin1234` (auto-seeded when `data/canteen.db` has zero admins and `SEED_DEMO_ADMIN !== 'false'`).
+- **Guest Student Mode:** Use **Continue as guest** on `/login` for a temporary 2-hour student session.
 
 ---
 
@@ -69,14 +74,15 @@ Browser (React + Vite :5173) ──fetch('/api/...')──► Vite Proxy ──�
 
 - **Backend (`server/`, `sqlite/`)**:
   - [sqlite/schema.sql](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/sqlite/schema.sql) & [sqlite/seed.sql](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/sqlite/seed.sql) — 4 relational tables + 5 seeded canteen dishes (with static local dish images in `public/images/menu/`).
-  - [server/db.js](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/server/db.js) — Opens `data/canteen.db` (`WAL` mode + `foreign_keys = ON`), initializes schema, seeds on empty `menu_items`.
-  - [server/index.js](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/server/index.js) — Auth (`signup`, `login`, `logout`, `me`), `GET /api/menu`, `GET /api/menu/popular`, transactional `POST /api/orders` (authoritative prices, qty `1..20`, max 200-char note), `GET /api/orders`, `POST /api/orders/:id/cancel` (own `pending` orders only).
+  - [server/db.js](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/server/db.js) — Opens `data/canteen.db` (`WAL` mode + `foreign_keys = ON`), initializes schema, seeds dishes and demo admin on empty DB.
+  - [server/index.js](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/server/index.js) & [server/admin.js](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/server/admin.js) — Auth (`signup`, `login`, `guest`, `logout`, `me`), menu & popular dishes, transactional student orders + cancel, role-gated `/api/admin/*` CRUD & queue transitions, and SSE `/api/orders/stream`.
+  - [server/promote-admin.js](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/server/promote-admin.js) — CLI helper to promote an existing email to `role = 'admin'`.
   - [server/dev.js](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/server/dev.js) — Starts API server + Vite together on `npm run dev`.
   - [server/api.test.js](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/server/api.test.js) — Automated integration tests against isolated temp SQLite DBs.
 - **Frontend (`src/`)**:
   - **Tokens**: [src/index.css](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/index.css) (`brioche #F6F0E6`, `surface #FFFFFF`, `flame #651A19`, `heat #CA3732`, `mustard #F2BC45`, `orange #E5883C`, zero image animations, flat cards).
-  - **API & Contexts**: [client.js](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/lib/api/client.js), [menu.js](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/lib/api/menu.js), [orders.js](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/lib/api/orders.js), [AuthContext.jsx](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/context/AuthContext.jsx), [CartContext.jsx](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/context/CartContext.jsx).
-  - **Pages**: [Login.jsx](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/pages/Login.jsx), [Signup.jsx](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/pages/Signup.jsx), [Menu.jsx](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/pages/Menu.jsx), [Cart.jsx](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/pages/Cart.jsx), [MyOrders.jsx](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/pages/MyOrders.jsx).
+  - **API & Contexts**: [client.js](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/lib/api/client.js), [menu.js](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/lib/api/menu.js), [orders.js](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/lib/api/orders.js), [admin.js](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/lib/api/admin.js), [useOrderStream.js](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/lib/useOrderStream.js), [AuthContext.jsx](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/context/AuthContext.jsx), [CartContext.jsx](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/context/CartContext.jsx).
+  - **Pages**: [Login.jsx](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/pages/Login.jsx), [Signup.jsx](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/pages/Signup.jsx), [Menu.jsx](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/pages/Menu.jsx), [Cart.jsx](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/pages/Cart.jsx), [MyOrders.jsx](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/pages/MyOrders.jsx), [AdminOrders.jsx](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/pages/admin/AdminOrders.jsx), [AdminMenu.jsx](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/src/pages/admin/AdminMenu.jsx).
 
 ---
 

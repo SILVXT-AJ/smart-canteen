@@ -1,4 +1,12 @@
-import { ClipboardList, LogIn, LogOut, ShoppingBag, UtensilsCrossed } from 'lucide-react'
+import {
+  ClipboardList,
+  ListOrdered,
+  LogIn,
+  LogOut,
+  ShoppingBag,
+  SlidersHorizontal,
+  UtensilsCrossed,
+} from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { cn } from '../lib/utils'
 import BrandMark from './BrandMark'
@@ -9,12 +17,18 @@ const NAV_ITEMS = [
   { to: '/orders', label: 'My Orders', icon: ClipboardList },
 ]
 
+const ADMIN_ITEMS = [
+  { to: '/admin/orders', label: 'Orders Queue', icon: ListOrdered },
+  { to: '/admin/menu', label: 'Manage Menu', icon: SlidersHorizontal },
+]
+
 /**
- * Fixed 240px desktop left sidebar for student navigation and sign-out.
+ * Fixed 240px desktop left sidebar for student and staff navigation.
  */
 export default function Sidebar({
   cartCount = 0,
   isAuthenticated = false,
+  isAdmin = false,
   onSignOut,
   onNavigateLogin,
 }) {
@@ -65,6 +79,33 @@ export default function Sidebar({
             </NavLink>
           ))}
         </nav>
+
+        {isAdmin && (
+          <div className="flex flex-col gap-2 border-t border-flame/10 pt-5">
+            <p className="px-3.5 text-xs font-medium text-flame/65">
+              Staff tools
+            </p>
+            <nav className="flex flex-col gap-1.5" aria-label="Admin sections">
+              {ADMIN_ITEMS.map(({ to, label, icon: Icon }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors duration-150',
+                      isActive
+                        ? 'bg-heat text-white'
+                        : 'text-flame hover:bg-brioche',
+                    )
+                  }
+                >
+                  <Icon className="size-4 shrink-0" aria-hidden="true" />
+                  <span>{label}</span>
+                </NavLink>
+              ))}
+            </nav>
+          </div>
+        )}
       </div>
 
       <div className="border-t border-flame/10 pt-4">

@@ -3,7 +3,9 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createOrderStreamBroker, handleAdminRoute, mapMenuItem, mapOrdersWithItems } from './admin.js'
 import { createDb } from './db.js'
+import { hashPassword, verifyPassword } from './password.js'
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const COOKIE_NAME = 'sc_session'
@@ -26,20 +28,6 @@ function loadSessionSecret() {
   } catch {
     return crypto.randomBytes(32).toString('hex')
   }
-}
-
-function hashPassword(password) {
-  const salt = crypto.randomBytes(16).toString('hex')
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex')
-  return `${salt}:${derived}`
-}
-
-function verifyPassword(password, storedHash) {
-  const [salt, keyHex] = String(storedHash ?? '').split(':')
-  if (!salt || !keyHex) return false
-  const derived = crypto.scryptSync(password, salt, 64)
-  const expected = Buffer.from(keyHex, 'hex')
-  return derived.length === expected.length && crypto.timingSafeEqual(derived, expected)
 }
 
 function signSession(userId, secret, ttlMs = SESSION_TTL_MS) {
@@ -98,20 +86,6 @@ async function readJsonBody(req) {
   return raw ? JSON.parse(raw) : {}
 }
 
-function mapMenuItem(row) {
-  return {
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    price: Number(row.price),
-    category: row.category,
-    image_url: row.image_url,
-    is_veg: Boolean(row.is_veg),
-    is_available: Boolean(row.is_available),
-    ...(row.times_ordered !== undefined ? { times_ordered: Number(row.times_ordered) } : {}),
-  }
-}
-
 function buildCookieHeader(value, maxAgeSeconds) {
   return `${COOKIE_NAME}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`
 }
@@ -131,6 +105,7 @@ function sendUserSession(res, status, user, secret, ttlMs = SESSION_TTL_MS) {
  */
 export function createApiServer(db, options = {}) {
   const secret = options.sessionSecret ?? loadSessionSecret()
+  const orderBroker = createOrderStreamBroker()
 
   function getAuthUser(req) {
     const token = parseCookie(req.headers.cookie, COOKIE_NAME)
@@ -143,7 +118,7 @@ export function createApiServer(db, options = {}) {
     )
   }
 
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
     const pathname = url.pathname
     const method = req.method ?? 'GET'
@@ -249,6 +224,27 @@ export function createApiServer(db, options = {}) {
       const authUser = getAuthUser(req)
       if (!authUser) {
         return sendJson(res, 401, { error: 'Not signed in' })
+      }
+
+      if (method === 'GET' && pathname === '/api/orders/stream') {
+        return orderBroker.subscribe(req, res, authUser)
+      }
+
+      if (
+        await handleAdminRoute({
+          method,
+          pathname,
+          url,
+          req,
+          res,
+          db,
+          authUser,
+          readJsonBody,
+          sendJson,
+          publishOrderUpdate: (evt) => orderBroker.publish(evt),
+        })
+      ) {
+        return
       }
 
       if (method === 'GET' && pathname === '/api/menu') {
@@ -364,6 +360,7 @@ export function createApiServer(db, options = {}) {
           }
 
           db.exec('COMMIT')
+          orderBroker.publish({ orderId, userId: authUser.id, status: 'pending' })
           return sendJson(res, 201, { id: orderId })
         } catch (err) {
           db.exec('ROLLBACK')
@@ -381,26 +378,7 @@ export function createApiServer(db, options = {}) {
           )
           .all(authUser.id)
 
-        const selectItems = db.prepare(
-          'SELECT id, item_name, unit_price, quantity FROM order_items WHERE order_id = ?',
-        )
-
-        const payload = orders.map((order) => ({
-          id: order.id,
-          order_number: Number(order.order_number),
-          status: order.status,
-          total: Number(order.total),
-          note: order.note || null,
-          created_at: order.created_at,
-          order_items: selectItems.all(order.id).map((line) => ({
-            id: line.id,
-            item_name: line.item_name,
-            unit_price: Number(line.unit_price),
-            quantity: Number(line.quantity),
-          })),
-        }))
-
-        return sendJson(res, 200, payload)
+        return sendJson(res, 200, mapOrdersWithItems(db, orders))
       }
 
       const cancelMatch = pathname.match(/^\/api\/orders\/([^/]+)\/cancel$/)
@@ -416,6 +394,7 @@ export function createApiServer(db, options = {}) {
         if (result.changes === 0) {
           return sendJson(res, 400, { error: 'Order cannot be cancelled' })
         }
+        orderBroker.publish({ orderId, userId: authUser.id, status: 'cancelled' })
         return sendJson(res, 200, { ok: true })
       }
 
@@ -427,6 +406,9 @@ export function createApiServer(db, options = {}) {
       return sendJson(res, 500, { error: 'Internal server error' })
     }
   })
+
+  server.on('close', () => orderBroker.closeAll())
+  return server
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

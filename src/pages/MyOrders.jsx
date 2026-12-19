@@ -11,6 +11,7 @@ import { Skeleton } from '../components/ui/skeleton'
 import { useAuth } from '../context/auth-context'
 import { cancelOrder, getMyOrders } from '../lib/api/orders'
 import { getFriendlyError } from '../lib/errors'
+import { useOrderStream } from '../lib/useOrderStream'
 
 function OrdersSkeleton() {
   return (
@@ -109,7 +110,22 @@ export default function MyOrders() {
     }
   }, [authLoading, userId])
 
-  // Poll every 15s only while an active order is still pending/preparing/ready
+  const silentRefresh = useCallback(() => {
+    if (!userId) return
+    getMyOrders()
+      .then((data) => {
+        setOrders(data)
+        setLoadError('')
+      })
+      .catch(() => {})
+  }, [userId])
+
+  const streamStatus = useOrderStream({
+    enabled: isAuthenticated && Boolean(userId),
+    onOrderUpdated: silentRefresh,
+  })
+
+  // Poll every 15s only as fallback when SSE is not live while active orders exist
   const hasActiveOrder = orders.some(
     (order) =>
       order.status === 'pending' ||
@@ -118,14 +134,10 @@ export default function MyOrders() {
   )
 
   useEffect(() => {
-    if (!isAuthenticated || !hasActiveOrder) return undefined
-    const id = window.setInterval(() => {
-      getMyOrders()
-        .then((data) => setOrders(data))
-        .catch(() => {})
-    }, 15_000)
+    if (!isAuthenticated || !hasActiveOrder || streamStatus === 'live') return undefined
+    const id = window.setInterval(silentRefresh, 15_000)
     return () => window.clearInterval(id)
-  }, [isAuthenticated, hasActiveOrder])
+  }, [isAuthenticated, hasActiveOrder, streamStatus, silentRefresh])
 
   async function handleCancel(orderId) {
     if (cancellingId) return

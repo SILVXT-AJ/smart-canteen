@@ -11,8 +11,9 @@ import TopBar from './TopBar'
  */
 export default function AppShell({ title, searchSlot, children }) {
   const navigate = useNavigate()
-  const { isAuthenticated, userInitial, displayName, signOut } = useAuth()
+  const { user, isAuthenticated, userInitial, displayName, signOut } = useAuth()
   const { totalCount } = useCart()
+  const isAdmin = user?.role === 'admin'
 
   async function handleSignOut() {
     try {
@@ -28,6 +29,7 @@ export default function AppShell({ title, searchSlot, children }) {
       <Sidebar
         cartCount={totalCount}
         isAuthenticated={isAuthenticated}
+        isAdmin={isAdmin}
         onSignOut={handleSignOut}
         onNavigateLogin={() => navigate('/login')}
       />
@@ -46,7 +48,7 @@ export default function AppShell({ title, searchSlot, children }) {
         </main>
       </div>
 
-      <BottomNav cartCount={totalCount} />
+      <BottomNav cartCount={totalCount} isAdmin={isAdmin} />
     </div>
   )
 }

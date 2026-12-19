@@ -16,3 +16,10 @@ test('getFriendlyError translates order and offline errors cleanly', () => {
   assert.match(getFriendlyError(new Error('Order cannot be cancelled')), /no longer be cancelled/i)
   assert.match(getFriendlyError(new TypeError('Failed to fetch')), /offline/i)
 })
+
+test('getFriendlyError translates admin access, menu item, and status transition errors', () => {
+  const forbidden = Object.assign(new Error('Admin access required'), { status: 403 })
+  assert.match(getFriendlyError(forbidden), /admin access/i)
+  assert.match(getFriendlyError(new Error('Menu item not found')), /no longer exists/i)
+  assert.match(getFriendlyError(new Error('Invalid status transition')), /cannot be moved/i)
+})

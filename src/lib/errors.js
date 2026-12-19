@@ -59,6 +59,24 @@ export function getFriendlyError(error, fallback = 'Could not load data. Try aga
   if (msg.includes('not signed in') || error?.status === 401) {
     return 'Please sign in to continue.'
   }
+  if (msg.includes('admin access') || error?.status === 403) {
+    return 'Admin access is required.'
+  }
+  if (msg.includes('menu item not found')) {
+    return 'This dish no longer exists. Refresh the menu.'
+  }
+  if (msg.includes('invalid status transition')) {
+    return 'This order cannot be moved to that status.'
+  }
+  if (
+    msg.includes('dish name') ||
+    msg.includes('price must') ||
+    msg.includes('category') ||
+    msg.includes('image url') ||
+    msg.includes('description must')
+  ) {
+    return error.message
+  }
   if (msg.includes('cart is empty')) {
     return 'Your cart is empty.'
   }

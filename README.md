@@ -1,16 +1,33 @@
-# React + Vite
+# Smart Canteen Management System
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Offline-ready campus canteen ordering and kitchen queue app built with **React + Vite**, **Tailwind CSS**, and a zero-dependency **Node HTTP + SQLite (`node:sqlite`)** backend.
 
-Currently, two official plugins are available:
+## Quick Start
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Requires **Node.js 22.13+** (verified on Node `v25.8.2`).
 
-## React Compiler
+```bash
+npm install
+npm run dev
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Open `http://localhost:5173`. `data/canteen.db` is created and seeded automatically on first startup.
 
-## Expanding the ESLint configuration
+## Roles & Accounts
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- **Student:** Sign up at `/signup` or use **Continue as guest** on `/login` for a temporary 2-hour session.
+- **Staff Admin (local demo):** `admin@canteen.local` / `admin1234` (auto-seeded when `NODE_ENV !== 'production'` and `SEED_DEMO_ADMIN !== 'false'`).
+- **Promote any existing student to admin:**
+  ```bash
+  npm run admin:promote -- someone@college.edu
+  ```
+
+## Scripts
+
+- `npm run dev` — Run SQLite API (`127.0.0.1:3001`) + Vite (`localhost:5173`)
+- `npm run admin:promote -- <email>` — Grant `admin` role in `data/canteen.db`
+- `npm test` — Run API, CLI, and utility unit tests (`node --test`)
+- `npm run lint` — Run ESLint
+- `npm run build` — Build production frontend bundle (`dist/`)
+
+See [setup.md](setup.md) for architecture details and database inspection notes.

@@ -9,7 +9,7 @@
 ### Layered Architecture (`src/` + `server/`)
 - Frontend flow: `src/pages/*` → `src/components/*` → `src/context/*` → `src/lib/api/*` (`/api/...`).
 - UI components never hard-code hex colors and never contain direct HTTP/database logic.
-- Backend API (`server/index.js` + `server/db.js`) runs on `http://127.0.0.1:3001` via Node's built-in `node:http`, `node:crypto`, and `node:sqlite`, proxied at `/api` by Vite (`vite.config.js`).
+- Backend API (`server/index.js` + `server/admin.js` + `server/db.js`) runs on `http://127.0.0.1:3001` via Node's built-in `node:http`, `node:crypto`, and `node:sqlite`, proxied at `/api` by Vite (`vite.config.js`).
 - Local SQLite database (`data/canteen.db`) is auto-created and seeded on startup from `sqlite/schema.sql` and `sqlite/seed.sql` (see `docs/decisions/ADR-001-sqlite-over-cloud-supabase.md`).
 - Client cart lives in `localStorage` (`smart_canteen_cart_v1`) and stores `{ menu_item_id, quantity }` only.
 - Prices, totals, user roles (`student` forced on signup), and order statuses always come from the SQLite server — never from the browser.
@@ -127,19 +127,25 @@
 }
 ```
 
+### Admin & Live Orders (`/api/admin/*`, `GET /api/orders/stream`)
+- `POST /api/admin/menu`, `PATCH /api/admin/menu/:id`, `DELETE /api/admin/menu/:id`: Admin-only (`403` for students) menu CRUD.
+- `GET /api/admin/orders`, `PATCH /api/admin/orders/:id/status`: Admin-only queue and validated transitions (`pending -> preparing|cancelled`, `preparing -> ready|cancelled`, `ready -> completed`).
+- `GET /api/orders/stream`: Authenticated SSE stream emitting `event: order-updated` (`{ orderId, status }`) to admins and the owning student.
+
 ---
 
 ## 3. Behavioral Rules & Invariants
 1. **Mentor Tone & Copy**: Short, plain explanations. Friendly UI error messages; never expose raw SQL/server internals.
 2. **Reliability & Retries**:
-   - Reads (`menu`, `orders`): flat skeleton loading + error state with manual `Retry` button; no silent infinite retries.
-   - Mutations (`placeOrder`, `cancelOrder`): **NEVER auto-retry** (prevents duplicate orders). Disable button while running, report result, allow manual retry only.
+   - Reads (`menu`, `orders`, `admin/orders`): flat skeleton loading + error state with manual `Retry` button; live SSE updates backed by 15s polling fallback.
+   - Mutations (`placeOrder`, `cancelOrder`, admin menu CRUD, order status transitions): **NEVER auto-retry** (prevents duplicate mutations). Disable button while running, report result, allow manual retry only.
    - Offline/network cut: show clear offline message and preserve `localStorage` cart.
-3. **Security**: Passwords hashed with `crypto.scryptSync` + salt; sessions stored in HMAC-SHA256 signed `HttpOnly` cookie (`sc_session`); signup always forces `role = 'student'`.
-4. **Scope Guard**: Student ordering flow complete (`Auth → Menu → Cart → My Orders → Cancel`). Admin side, payments, AI, and ratings stay out of scope.
+3. **Security**: Passwords hashed with `crypto.scryptSync` + salt; sessions stored in HMAC-SHA256 signed `HttpOnly` cookie (`sc_session`); public signup and guest sign-in always force `role = 'student'`; `/api/admin/*` requires `role = 'admin'`.
+4. **Scope Guard**: Student ordering (`Auth/Guest → Menu → Cart → My Orders → Cancel`) and Staff Admin (`Orders Queue → Status Transitions + Menu CRUD + Live SSE`) are active scope. Online payments, AI features, and ratings stay out of scope.
 
 ---
 
 ## 4. Maintenance Log
 - **2026-11-25**: Initialized Project Constitution under Protocol 0 (Supabase architecture).
 - **2026-12-03**: Switched backend to local SQLite (`data/canteen.db`) + zero-dependency Node API (`server/index.js`) per `ADR-001`; tightened UI to flat minimal surfaces with static dish images and completed Cart + My Orders student flow.
+- **2026-12-04**: Added ephemeral guest sign-in (`POST /api/auth/guest`), admin menu & order queue (`/api/admin/*`), SSE live order updates (`/api/orders/stream`), CLI promotion (`server/promote-admin.js`), and local demo admin seeding.

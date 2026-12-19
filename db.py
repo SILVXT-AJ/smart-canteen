@@ -65,33 +65,36 @@ def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> Path:
     target = Path(db_path)
     target.parent.mkdir(parents=True, exist_ok=True)
 
-    with get_connection(target) as conn:
-        conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+    conn = get_connection(target)
+    try:
+        with conn:
+            conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
 
-        menu_count = conn.execute("SELECT COUNT(*) FROM menu_items").fetchone()[0]
-        if menu_count == 0:
-            conn.executescript(SEED_PATH.read_text(encoding="utf-8"))
+            menu_count = conn.execute("SELECT COUNT(*) FROM menu_items").fetchone()[0]
+            if menu_count == 0:
+                conn.executescript(SEED_PATH.read_text(encoding="utf-8"))
 
-        if os.environ.get("SEED_DEMO_ADMIN", "true").lower() != "false":
-            admin_count = conn.execute(
-                "SELECT COUNT(*) FROM profiles WHERE role = 'admin'"
-            ).fetchone()[0]
-            if admin_count == 0:
-                conn.execute(
-                    """
-                    INSERT OR IGNORE INTO profiles
-                      (id, email, password_hash, full_name, role, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        DEMO_ADMIN_ID,
-                        DEMO_ADMIN_EMAIL,
-                        hash_password("admin1234"),
-                        "Canteen Staff",
-                        "admin",
-                        datetime.now(timezone.utc).isoformat(),
-                    ),
-                )
-        conn.commit()
+            if os.environ.get("SEED_DEMO_ADMIN", "true").lower() != "false":
+                admin_count = conn.execute(
+                    "SELECT COUNT(*) FROM profiles WHERE role = 'admin'"
+                ).fetchone()[0]
+                if admin_count == 0:
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO profiles
+                          (id, email, password_hash, full_name, role, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            DEMO_ADMIN_ID,
+                            DEMO_ADMIN_EMAIL,
+                            hash_password("admin1234"),
+                            "Canteen Staff",
+                            "admin",
+                            datetime.now(timezone.utc).isoformat(),
+                        ),
+                    )
+    finally:
+        conn.close()
 
     return target

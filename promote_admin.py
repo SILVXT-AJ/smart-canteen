@@ -11,27 +11,30 @@ def promote_admin(email: str, db_path: Path | str = DEFAULT_DB_PATH) -> dict:
     if not cleaned or "@" not in cleaned:
         raise ValueError("Provide a valid email address.")
 
-    with get_connection(db_path) as conn:
-        row = conn.execute(
-            "SELECT id, email, full_name, role FROM profiles WHERE email = ?",
-            (cleaned,),
-        ).fetchone()
-        if not row:
-            raise LookupError(f"User not found: {cleaned}")
+    conn = get_connection(db_path)
+    try:
+        with conn:
+            row = conn.execute(
+                "SELECT id, email, full_name, role FROM profiles WHERE email = ?",
+                (cleaned,),
+            ).fetchone()
+            if not row:
+                raise LookupError(f"User not found: {cleaned}")
 
-        if row["role"] != "admin":
-            conn.execute(
-                "UPDATE profiles SET role = 'admin' WHERE id = ?",
-                (row["id"],),
-            )
-            conn.commit()
+            if row["role"] != "admin":
+                conn.execute(
+                    "UPDATE profiles SET role = 'admin' WHERE id = ?",
+                    (row["id"],),
+                )
 
-        return {
-            "id": row["id"],
-            "email": row["email"],
-            "full_name": row["full_name"],
-            "role": "admin",
-        }
+            return {
+                "id": row["id"],
+                "email": row["email"],
+                "full_name": row["full_name"],
+                "role": "admin",
+            }
+    finally:
+        conn.close()
 
 
 def main() -> int:

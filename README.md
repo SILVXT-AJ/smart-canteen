@@ -1,16 +1,24 @@
-# React + Vite
+# Smart Canteen Management System
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Offline-ready Smart Canteen web app built with **Python Flask**, **plain HTML/CSS/JS**, and **local SQLite** (`data/canteen.db`) for reliable college lab deployment.
 
-Currently, two official plugins are available:
+*(The earlier React + Vite + Node.js implementation is preserved on branch `archive/react-node`.)*
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
+- **Student**: Sign up, log in, or continue as a guest student; browse and search the menu; filter by category; view Popular This Week; add/adjust quantities (1–20) with `localStorage` cart persistence and an optional 200-character order note; place orders with server-calculated totals; track My Orders and cancel `pending` orders.
+- **Staff Admin**: Manage live incoming orders (`pending -> preparing -> ready -> completed` or `cancelled`), create/edit/delete menu dishes, and toggle item availability.
 
-## React Compiler
+## Quick Start
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+pip install -r requirements.txt
+python app.py
+```
 
-## Expanding the ESLint configuration
+Open `http://127.0.0.1:5000`. See [setup.md](file:///c:/Users/Silvest%20AJ/Documents/smart-canteen/setup.md) for virtual environment setup, database inspection, admin promotion, and test commands.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
